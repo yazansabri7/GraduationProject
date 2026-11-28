@@ -139,6 +139,8 @@ namespace ChatSystem.BLL.Services
                 UserName = registerDto.UserName,
                 Email = registerDto.Email,
                 FullName = registerDto.FullName,
+                PhoneNumber = registerDto.PhoneNumber,
+                City = registerDto.City,
                 DateOfBirth = registerDto.DateOfBirth,
                 Gender = registerDto.Gender,
                 
@@ -221,6 +223,7 @@ namespace ChatSystem.BLL.Services
                 DateOfBirth = registerPatientDto.DateOfBirth,
                 Gender = registerPatientDto.Gender,
                 City = registerPatientDto.City,
+                PhoneNumber = registerPatientDto.PhoneNumber
             };
             try
             {
