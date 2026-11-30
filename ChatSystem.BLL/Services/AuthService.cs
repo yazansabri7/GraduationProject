@@ -295,7 +295,7 @@ namespace ChatSystem.BLL.Services
                 return new ForgetPasswordResponse
                 {
                     Success = false,
-                    Message = "ُEmail not found"
+                    Message = "Email not found"
                 };
             }
             var random = new Random();
