@@ -106,6 +106,17 @@ namespace ChatSystem.DAL.Data
                 .IsDescending(false, true, true);
             });
 
+            builder.Entity<Alert>(entity =>
+            {
+                entity.Property(a => a.Status).HasMaxLength(50);
+                entity.Property(a => a.InputHash).HasMaxLength(64);
+                entity.Property(a => a.ModelName).HasMaxLength(100);
+                entity.Property(a => a.RequestedByUserId).HasMaxLength(450);
+                entity.Property(a => a.DetailsJson).HasColumnType("nvarchar(max)");
+
+                entity.HasIndex(a => new { a.PatientId, a.CreatedAt });
+            });
+
         }
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

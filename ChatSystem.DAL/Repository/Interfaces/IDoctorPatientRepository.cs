@@ -11,5 +11,6 @@ namespace ChatSystem.DAL.Repository.Interfaces
         Task<DoctorPatient> AddAsync(DoctorPatient doctorPatient);
         Task<bool> IsDoctorAssignedToPatientAsync(string doctorUserId, int patientId);
         Task<List<Patient>> GetMyPatientsAsync(int doctorId);
+        Task<List<string>> GetDoctorUserIdsForPatientAsync(int patientId);
     }
 }

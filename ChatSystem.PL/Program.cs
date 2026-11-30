@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 var MyAllowSpecificOrigins = "_myAllowSpecificOrigins";
@@ -79,7 +80,7 @@ builder.Services.AddAuthentication(opt =>
                 var path = context.HttpContext.Request.Path;
 
                 if (!string.IsNullOrEmpty(accessToken) &&
-                    path.StartsWithSegments("/hubs/chat"))
+                    path.StartsWithSegments("/hubs"))
                 {
                     context.Token = accessToken;
                 }
@@ -132,12 +133,28 @@ builder.Services.AddScoped<INotificationSender,SignalRNotificationSender>();
 builder.Services.AddSignalR();
 builder.Services.AddScoped<IAdminService, AdminService>();
 
+// AI health analysis (Gemini). ApiKey comes from user-secrets / env var Gemini__ApiKey
+builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection(GeminiOptions.SectionName));
+// Timeouts are controlled by the CancellationTokens inside GeminiHealthClient (per-attempt + total budget)
+builder.Services.AddHttpClient<IGeminiHealthClient, GeminiHealthClient>(client =>
+{
+    client.Timeout = Timeout.InfiniteTimeSpan;
+});
+builder.Services.AddScoped<IAlertRepository, AlertRepository>();
+builder.Services.AddScoped<IHealthAnalysisService, HealthAnalysisService>();
+
 
 //Add Mapster Configurations
 MapsterConfig.MapsterConfigRegister();
 
 
 var app = builder.Build();
+
+// Log a configuration error at startup if no Gemini model is configured
+if (app.Services.GetRequiredService<IOptions<GeminiOptions>>().Value.GetModels().Count == 0)
+{
+    app.Logger.LogError("Gemini configuration error: no models configured. Set Gemini:Models (or the legacy Gemini:Model). AI health analysis will fail until this is fixed.");
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

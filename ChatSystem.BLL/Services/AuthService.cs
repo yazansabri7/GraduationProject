@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -491,7 +492,19 @@ namespace ChatSystem.BLL.Services
         {
             var Token = request.Token;
             var RefreshToken = request.RefreshToken;
-            var principal = _jwtService.GetPrincipalFromExpiredToken(Token);
+            System.Security.Claims.ClaimsPrincipal principal;
+            try
+            {
+                principal = _jwtService.GetPrincipalFromExpiredToken(Token);
+            }
+            catch (Exception ex) when (ex is SecurityTokenException or ArgumentException)
+            {
+                return new LoginResponse
+                {
+                    Success = false,
+                    Message = "Invalid token"
+                };
+            }
             var userName = principal.Identity?.Name;
             var user = await _userManager.Users.FirstOrDefaultAsync(u => u.UserName == userName);
             if(user is null || user.RefreshToken != RefreshToken || user.RefreshTokenExpiration <= DateTime.UtcNow)
@@ -506,6 +519,7 @@ namespace ChatSystem.BLL.Services
             var newToken = await _jwtService.GenerateTokenAsync(user);
             var newRefreshToken = _jwtService.GenerateRefreshToken();
             user.RefreshToken = newRefreshToken;
+            user.RefreshTokenExpiration = DateTime.UtcNow.AddDays(7);
 
             await _userManager.UpdateAsync(user);
 

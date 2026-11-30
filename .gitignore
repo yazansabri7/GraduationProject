@@ -7,3 +7,5 @@
 [Oo]bj/
 *.pubxml.user
 appsettings.Development.json
+publish-output/
+*.user

@@ -52,6 +52,19 @@ namespace ChatSystem.DAL.Repository.Classes
                 .ToListAsync();
         }
 
+        public async Task<List<Reading>> GetLatestReadingsAsync(int patientId, int count)
+        {
+            return await _context.Readings
+                .AsNoTracking()
+                .Include(r => r.BloodPressure)
+                .Include(r => r.GlucoseReading)
+                .Where(r => r.PatientId == patientId)
+                .OrderByDescending(r => r.Timestamp)
+                .ThenByDescending(r => r.Id)
+                .Take(count)
+                .ToListAsync();
+        }
+
 
     }
 }
