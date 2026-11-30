@@ -36,8 +36,8 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
                 return Unauthorized();
             }
 
-            var doctorId =
-                await _doctorServices.GetDoctorIdByUserId(userId);
+            var doctorId = await _doctorServices.GetDoctorIdByUserId(userId);
+
 
             if (!doctorId.Success)
             {
@@ -45,7 +45,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             }
 
             var result =
-                await _chatServices.GetByDoctorIdAsync(doctorId.Data);
+                await _chatServices.GetByDoctorIdAsync(doctorId.Data, userId);
 
             return Ok(result);
         }

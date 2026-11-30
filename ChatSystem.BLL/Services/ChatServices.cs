@@ -1,5 +1,6 @@
 ﻿using ChatSystem.BLL.Interfaces;
 using ChatSystem.DAL.Models;
+using ChatSystem.DAL.QueryModels;
 using ChatSystem.DAL.Repository.Interfaces;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
@@ -51,20 +52,18 @@ namespace ChatSystem.BLL.Services
 
         }
 
-        public async Task<ApiResponce<List<ChatResponce>>> GetByDoctorIdAsync(int doctorId)
+        public async Task<ApiResponce<List<ChatQueryModel>>> GetByDoctorIdAsync(int doctorId, string userId)
         {
-            var chats = await _chatRepository.GetByDoctorIdAsync(doctorId);
+            var chats = await _chatRepository.GetByDoctorIdAsync(doctorId, userId);
 
             var response = chats.Select(chat =>
             {
-                var dto = chat.Adapt<ChatResponce>();
-
-                dto.FullName = chat.DoctorPatient.Patient.User.FullName;
+                var dto = chat.Adapt<ChatQueryModel>();
 
                 return dto;
             }).ToList();
 
-            return new ApiResponce<List<ChatResponce>>
+            return new ApiResponce<List<ChatQueryModel>>
             {
                 Message = "Chats retrieved successfully.",
                 Success = true,
@@ -110,20 +109,19 @@ namespace ChatSystem.BLL.Services
             };
         }
 
-        public async Task<ApiResponce<List<ChatResponce>>> GetByPatientIdAsync(int patientId)
+        public async Task<ApiResponce<List<ChatQueryModel>>> GetByPatientIdAsync(int patientId, string userId)
         {
-            var chats = await _chatRepository.GetByPatientIdAsync(patientId);
+            var chats = await _chatRepository.GetByPatientIdAsync(patientId, userId);
 
             var response = chats.Select(chat =>
             {
-                var dto = chat.Adapt<ChatResponce>();
+                var dto = chat.Adapt <ChatQueryModel>();
 
-                dto.FullName = chat.DoctorPatient.Doctor.User.FullName;
 
                 return dto;
             }).ToList();
 
-            return new ApiResponce<List<ChatResponce>>
+            return new ApiResponce<List<ChatQueryModel>>
             {
                 Message = "Chats retrieved successfully.",
                 Success = true,

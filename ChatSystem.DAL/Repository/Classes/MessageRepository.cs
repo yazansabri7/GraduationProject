@@ -20,6 +20,17 @@ namespace ChatSystem.DAL.Repository.Classes
             return await _context.Messages.Where(c=>c.ChatId == chatId).ToListAsync();
         }
 
+        public async Task<int> GetUnreadMessagesCountAsync(string userId)
+        {
+            return await _context.Messages.Take(10)
+                .CountAsync(m =>
+                    !m.IsRead &&
+                    m.SenderId != userId &&
+                    (m.Chat.DoctorPatient.Doctor.UserId == userId ||
+                     m.Chat.DoctorPatient.Patient.UserId == userId)
+                );
+        }
+
         public async Task<bool?> isReading(int messageId)
         {
             var status= await _context.Messages.FindAsync(messageId);

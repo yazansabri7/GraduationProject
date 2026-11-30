@@ -28,6 +28,7 @@ namespace ChatSystem.BLL.Interfaces
             MessageRequest request);
 
         public Task<bool> MarkMessagesAsReadAsync(int chatId,string userId);
+        Task<ApiResponce<int>> GetUnreadMessagesCountAsync(string userId);
 
     }
 }

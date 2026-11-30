@@ -1,4 +1,5 @@
 ﻿using ChatSystem.DAL.Models;
+using ChatSystem.DAL.QueryModels;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
 using System;
@@ -13,10 +14,11 @@ namespace ChatSystem.BLL.Interfaces
         Task<ApiResponce<ChatResponce>> GetByIdAsync(int chatId);
         Task<ApiResponce<ChatResponce>> GetByDoctorPatientAsync(int doctorId, int patientId);
 
-        Task<ApiResponce<List<ChatResponce>>> GetByDoctorIdAsync(
-        int doctorId);
+        Task<ApiResponce<List<ChatQueryModel>>> GetByDoctorIdAsync(
+        int doctorId, string userId);
 
-        Task<ApiResponce<List<ChatResponce>>> GetByPatientIdAsync(
-            int patientId);
+        Task<ApiResponce<List<ChatQueryModel>>> GetByPatientIdAsync(
+            int patientId,
+            string userId);
     }
 }

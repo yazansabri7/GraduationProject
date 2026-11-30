@@ -2,6 +2,7 @@
 using ChatSystem.DAL.Models;
 using ChatSystem.DAL.Repository.Classes;
 using ChatSystem.DAL.Repository.Interfaces;
+using ChatSystem.DAL.Transaction.Interface;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
 using Mapster;
@@ -15,19 +16,25 @@ namespace ChatSystem.BLL.Services
     {
         private readonly IChatRepository _chatRepository;
         private readonly IMessageRepository _messageRepository;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly IPatientRepository _patientRepository;
         private readonly IDoctorRepository _doctorRepository;
+        private readonly INotificationService _notificationService;
 
         public MessageServices(
             IChatRepository chatRepository,
             IMessageRepository messageRepository,
             IPatientRepository patientRepository,
-            IDoctorRepository doctorRepository)
+            IDoctorRepository doctorRepository,
+            INotificationService notificationService,
+            IUnitOfWork unitOfWork)
         {
             _chatRepository = chatRepository;
             _messageRepository = messageRepository;
             _patientRepository = patientRepository;
             _doctorRepository = doctorRepository;
+            _notificationService = notificationService;
+            _unitOfWork = unitOfWork;
         }
 
 
@@ -63,16 +70,32 @@ namespace ChatSystem.BLL.Services
                 SenderId = userId,
                 Content = request.Content
             };
-
-            var createdMessage = await _messageRepository.Create(message);
-
-            return new ApiResponce<MessageResponce>
+            var patientUserId = await _patientRepository.getUserIdBypatientId(chat.PatientId);
+            try
             {
-                Success = true,
-                Message = "Message sent successfully.",
-                Data = createdMessage.Adapt<MessageResponce>()
+                await _unitOfWork.BeginTransactionAsync();
 
-            };
+
+                var createdMessage = await _messageRepository.Create(message);
+                await _unitOfWork.CommitAsync();
+
+                return new ApiResponce<MessageResponce>
+                {
+                    Success = true,
+                    Message = "Message sent successfully.",
+                    Data = createdMessage.Adapt<MessageResponce>()
+
+                };
+            }
+            catch (Exception ex)
+            {
+                await _unitOfWork.RollbackAsync();
+                return new ApiResponce<MessageResponce>
+                {
+                    Success = false,
+                    Message = $"An error occurred while sending the message: {ex.Message}"
+                };
+            }
         }
 
         public async Task<ApiResponce<MessageResponce>> CreateAsyncForPatient(
@@ -194,6 +217,29 @@ namespace ChatSystem.BLL.Services
                 Message = "Messages retrieved successfully.",
                 Data = messages.Adapt<List<MessageResponce>>()
             };
+        }
+
+        public async Task<ApiResponce<int>> GetUnreadMessagesCountAsync(string userId)
+        {
+            try
+            {
+                var count = await _messageRepository.GetUnreadMessagesCountAsync(userId);
+
+                return new ApiResponce<int>
+                {
+                    Success = true,
+                    Message = "Unread messages count retrieved successfully.",
+                    Data = count
+                };
+            }
+            catch (Exception)
+            {
+                return new ApiResponce<int>
+                {
+                    Success = false,
+                    Message = "An error occurred while retrieving the unread messages count."
+                };
+            }
         }
 
         public async Task<bool> MarkMessagesAsReadAsync(int chatId, string userId)

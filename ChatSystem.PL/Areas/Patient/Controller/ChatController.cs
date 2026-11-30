@@ -37,9 +37,11 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             {
                 return NotFound(patientId);
             }
-            var result = await _chatServices.GetByPatientIdAsync(patientId.Data);
+            var result = await _chatServices.GetByPatientIdAsync(patientId.Data,userId);
             return Ok(result);
         }
+
+
         [HttpGet("{chatId}/Messages")]
         public async Task<IActionResult> GetMessages(int chatId)
         {

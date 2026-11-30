@@ -1,5 +1,6 @@
 ﻿using ChatSystem.DAL.Data;
 using ChatSystem.DAL.Models;
+using ChatSystem.DAL.QueryModels;
 using ChatSystem.DAL.Repository.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -22,14 +23,26 @@ namespace ChatSystem.DAL.Repository.Classes
             return chat;
         }
 
-        public async Task<List<Chat>> GetByDoctorIdAsync(int doctorId)
+        public async Task<List<ChatQueryModel>> GetByDoctorIdAsync(int doctorId, string userId)
         {
             return await _context.Chats
         .AsNoTracking()
         .Where(c => c.DoctorId == doctorId)
-        .Include(c => c.DoctorPatient)
-            .ThenInclude(dp => dp.Patient)
-                .ThenInclude(p => p.User)
+        .Select(C => new ChatQueryModel
+        {
+            Id = C.Id,
+            DoctorId = C.DoctorId,
+            PatientId = C.PatientId,
+            FullName = C.DoctorPatient.Patient.User.FullName,
+            CreatedAt = C.CreatedAt,
+            UnreadMessagesCount = _context.Messages
+                .Where(m =>
+                    m.ChatId == C.Id &&
+                    m.SenderId != userId &&
+                    !m.IsRead)
+                .Take(10)
+                .Count()
+        }   )
         .ToListAsync();
         }
 
@@ -43,15 +56,29 @@ namespace ChatSystem.DAL.Repository.Classes
            return await _context.Chats.Include(c => c.Messages).FirstOrDefaultAsync(c => c.Id == chatId);
         }
 
-        public async Task<List<Chat>> GetByPatientIdAsync(int patientId)
+        public async Task<List<ChatQueryModel>> GetByPatientIdAsync(
+        int patientId, string userId)
         {
             return await _context.Chats
-        .AsNoTracking()
-        .Where(c => c.PatientId == patientId)
-        .Include(c => c.DoctorPatient)
-            .ThenInclude(dp => dp.Doctor)
-                .ThenInclude(d => d.User)
-        .ToListAsync();
+                .AsNoTracking()
+                .Where(c => c.PatientId == patientId)
+                .Select(c => new ChatQueryModel
+                {
+                    Id = c.Id,
+                    DoctorId = c.DoctorId,
+                    PatientId = c.PatientId,
+                    FullName = c.DoctorPatient.Doctor.User.FullName,
+                    CreatedAt = c.CreatedAt,
+
+                    UnreadMessagesCount = _context.Messages
+                        .Where(m =>
+                            m.ChatId == c.Id &&
+                            m.SenderId != userId &&
+                            !m.IsRead)
+                        .Take(10)
+                        .Count()
+                })
+                .ToListAsync();
         }
     }
 }

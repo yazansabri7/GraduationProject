@@ -11,6 +11,7 @@ namespace ChatSystem.DTO.DtoResponce
         public int DoctorId { get; set; }
         public int PatientId { get; set; }
         public string FullName { get; set; }
+        public int UnreadMessagesCount { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.Now;
     }
 }

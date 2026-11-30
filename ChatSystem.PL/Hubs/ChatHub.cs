@@ -32,7 +32,7 @@ namespace ChatSystem.PL.Hubs
 
             // 2. نجيب الـ Chat
             var chat = await _chatServices.GetByIdAsync(chatId);
-
+            
             if (!chat.Success || chat.Data == null)
             {
                 throw new HubException("Chat does not exist.");
@@ -140,6 +140,11 @@ namespace ChatSystem.PL.Hubs
             // 5. إرسال الرسالة للطرف الآخر فقط
             await Clients.User(receiverUserId!)
                 .SendAsync("ReceiveMessage", result!.Data);
+            var unreadCountResult = await _messageServices.GetUnreadMessagesCountAsync(receiverUserId!);
+            if(unreadCountResult.Success)
+            {
+                await Clients.User(receiverUserId!).SendAsync("UpdateUnreadCount", unreadCountResult.Data);
+            }
 
             await Clients.User(receiverUserId!)
                 .SendAsync(
