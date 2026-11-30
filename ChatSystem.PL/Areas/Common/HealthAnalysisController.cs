@@ -24,7 +24,7 @@ namespace ChatSystem.PL.Areas.Common
 
         [HttpPost("my/analyze")]
         [Authorize(Roles = "Patient")]
-        public async Task<IActionResult> AnalyzeMyReadings([FromQuery] string lang = "ar", [FromQuery] bool force = false)
+        public async Task<IActionResult> AnalyzeMyReadings([FromQuery] bool force = false)
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
@@ -35,7 +35,7 @@ namespace ChatSystem.PL.Areas.Common
             ApiResponce<HealthAnalysisResponse> result;
             try
             {
-                result = await _healthAnalysisService.AnalyzeMyReadingsAsync(userId, lang, force, HttpContext.RequestAborted);
+                result = await _healthAnalysisService.AnalyzeMyReadingsAsync(userId, force, HttpContext.RequestAborted);
             }
             catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
             {
@@ -79,7 +79,6 @@ namespace ChatSystem.PL.Areas.Common
         [Authorize(Roles = "Doctor")]
         public async Task<IActionResult> AnalyzePatient(
             [FromRoute] int patientId,
-            [FromQuery] string lang = "ar",
             [FromQuery] bool force = false)
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -91,7 +90,7 @@ namespace ChatSystem.PL.Areas.Common
             ApiResponce<HealthAnalysisResponse> result;
             try
             {
-                result = await _healthAnalysisService.AnalyzePatientForDoctorAsync(userId, patientId, lang, force, HttpContext.RequestAborted);
+                result = await _healthAnalysisService.AnalyzePatientForDoctorAsync(userId, patientId, force, HttpContext.RequestAborted);
             }
             catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
             {

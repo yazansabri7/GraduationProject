@@ -61,7 +61,7 @@ namespace ChatSystem.BLL.Services
         }
 
         public async Task<ApiResponce<HealthAnalysisResponse>> AnalyzeMyReadingsAsync(
-            string patientUserId, string lang, bool force, CancellationToken cancellationToken = default)
+            string patientUserId, bool force, CancellationToken cancellationToken = default)
         {
             var patientId = await _patientRepository.getPatientIdByUserId(patientUserId);
             if (patientId is null)
@@ -69,18 +69,18 @@ namespace ChatSystem.BLL.Services
                 return Fail<HealthAnalysisResponse>("Patient not found");
             }
 
-            return await AnalyzeAsync(patientId.Value, patientUserId, lang, force, requestedByDoctor: false, cancellationToken);
+            return await AnalyzeAsync(patientId.Value, patientUserId, force, requestedByDoctor: false, cancellationToken);
         }
 
         public async Task<ApiResponce<HealthAnalysisResponse>> AnalyzePatientForDoctorAsync(
-            string doctorUserId, int patientId, string lang, bool force, CancellationToken cancellationToken = default)
+            string doctorUserId, int patientId, bool force, CancellationToken cancellationToken = default)
         {
             if (!await _doctorPatientRepository.IsDoctorAssignedToPatientAsync(doctorUserId, patientId))
             {
                 return Fail<HealthAnalysisResponse>("You are not assigned to this patient");
             }
 
-            return await AnalyzeAsync(patientId, doctorUserId, lang, force, requestedByDoctor: true, cancellationToken);
+            return await AnalyzeAsync(patientId, doctorUserId, force, requestedByDoctor: true, cancellationToken);
         }
 
         public async Task<ApiResponce<List<HealthAnalysisResponse>>> GetMyHistoryAsync(
@@ -110,7 +110,7 @@ namespace ChatSystem.BLL.Services
         // Core flow
         // ---------------------------------------------------------------------
         private async Task<ApiResponce<HealthAnalysisResponse>> AnalyzeAsync(
-            int patientId, string requestedByUserId, string lang, bool force, bool requestedByDoctor,
+            int patientId, string requestedByUserId, bool force, bool requestedByDoctor,
             CancellationToken cancellationToken)
         {
             // 1. Latest readings (newest first from the repository)
@@ -128,10 +128,9 @@ namespace ChatSystem.BLL.Services
 
             // 2. Oldest -> newest and build the AI input
             var readings = latest.AsEnumerable().Reverse().ToList();
-            var isArabic = string.Equals(lang, "ar", StringComparison.OrdinalIgnoreCase);
             var medications = await _medicationRepository.GetMedicationsByPatientIdAsync(patientId);
 
-            var inputJson = BuildInputJson(patient, readings, medications, isArabic);
+            var inputJson = BuildInputJson(patient, readings, medications);
 
             // 3. Cache by input hash
             var inputHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(inputJson)));
@@ -157,11 +156,11 @@ namespace ChatSystem.BLL.Services
             var riskLevel = ParseRisk(details.RiskLevel);
 
             // 5. Safety override (code, not AI)
-            var overrideApplied = ApplySafetyOverride(details, readings, ref riskLevel, isArabic);
+            var overrideApplied = ApplySafetyOverride(details, readings, ref riskLevel);
 
             // 6. Always require a doctor + fixed disclaimer
             details.RequiresDoctorConsultation = true;
-            details.Disclaimer = isArabic ? DisclaimerAr : DisclaimerEn;
+            details.Disclaimer = Disclaimer;
             details.SafetyOverrideApplied = overrideApplied;
             if (overrideApplied || riskLevel != RiskLevel.Low)
             {
@@ -301,8 +300,7 @@ namespace ChatSystem.BLL.Services
         private static string BuildInputJson(
             Patient patient,
             List<Reading> readings,
-            List<Medication> medications,
-            bool isArabic)
+            List<Medication> medications)
         {
             var heightCm = patient.Height > 0 && patient.Height <= 3 ? patient.Height * 100 : patient.Height;
             double? bmi = heightCm > 0 && patient.Weight > 0
@@ -311,7 +309,6 @@ namespace ChatSystem.BLL.Services
 
             var input = new
             {
-                outputLanguage = isArabic ? "Arabic" : "English",
                 patient = new
                 {
                     age = patient.Age,
@@ -396,8 +393,7 @@ namespace ChatSystem.BLL.Services
         private static bool ApplySafetyOverride(
             HealthAnalysisDetails details,
             List<Reading> readingsOldestFirst,
-            ref RiskLevel riskLevel,
-            bool isArabic)
+            ref RiskLevel riskLevel)
         {
             // Latest BP reading and latest glucose reading (they may be on different readings)
             var bp = readingsOldestFirst.LastOrDefault(r => r.BloodPressure is not null)?.BloodPressure;
@@ -458,7 +454,7 @@ namespace ChatSystem.BLL.Services
             if (applied)
             {
                 details.RiskLevel = riskLevel.ToString();
-                details.Recommendations.Insert(0, isArabic ? OverrideNoteAr : OverrideNoteEn);
+                details.Recommendations.Insert(0, OverrideNote);
             }
 
             return applied;
@@ -523,13 +519,9 @@ namespace ChatSystem.BLL.Services
             Message = message
         };
 
-        private const string DisclaimerAr =
-            "هذا التحليل استرشادي فقط ولا يغني عن استشارة الطبيب. لا تبدأ أو توقف أي دواء دون موافقة طبيبك.";
-        private const string DisclaimerEn =
+        private const string Disclaimer =
             "This analysis is for guidance only and does not replace consulting your doctor. Do not start or stop any medication without your doctor's approval.";
-        private const string OverrideNoteAr =
-            "قراءاتك الأخيرة خارج النطاق الآمن، يرجى التواصل مع طبيبك في أقرب وقت.";
-        private const string OverrideNoteEn =
+        private const string OverrideNote =
             "Your latest readings are outside the safe range. Please contact your doctor as soon as possible.";
 
         // What is stored in Alert.DetailsJson (everything not already a column on Alert)

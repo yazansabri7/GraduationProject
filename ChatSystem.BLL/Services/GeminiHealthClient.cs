@@ -29,8 +29,8 @@ mention interactions in notes; return an empty list if the values are normal; al
 "to be discussed with your doctor"; never tell the patient to start, stop or change a medication alone.
 Urgency: Emergency / Urgent (High) / Soon (Medium) / Routine (Low). shouldContactDoctor = true for Medium and High.
 warningSigns = symptoms that require the emergency room immediately.
-Respond ONLY with JSON matching the schema. Write all text in the requested outputLanguage,
-in simple, calm, patient-friendly wording. The summary is 2-3 sentences.
+Respond ONLY with JSON matching the schema. Write all text in clear, simple English.
+The summary is 2-3 sentences.
 """;
 
         private const string ResponseSchemaJson = """
