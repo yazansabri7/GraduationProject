@@ -25,6 +25,9 @@ namespace ChatSystem.DAL.Models
         public string? CodeResetPassword { get; set; } 
         public DateTime? CodeResetPasswordExpiration { get; set; }
         public int ResetPasswordAttempts { get; set; } = 0;
+        public DateTime? ResetCodeLastSentAt { get; set; }
+        public int ResetCodesSentInWindow { get; set; } = 0;
+        public DateTime? ResetCodeWindowStart { get; set; }
         public string? RefreshToken { get; set; }
         public DateTime? RefreshTokenExpiration { get; set; }
 
