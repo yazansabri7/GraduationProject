@@ -6,6 +6,7 @@ using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
 using Mapster;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -18,11 +19,65 @@ namespace ChatSystem.BLL.Services
         private readonly IDoctorRepository _doctorRepository;
         private readonly IDoctorPatientRepository _doctorPatientRepository;
         private readonly IPatientRepository _patientRepository;
-        public DoctorServices(IDoctorRepository doctorRepository , IDoctorPatientRepository doctorPatientRepository , IPatientRepository patientRepository)
+        private readonly IFileService _fileService;
+        public DoctorServices(IDoctorRepository doctorRepository , IDoctorPatientRepository doctorPatientRepository , IPatientRepository patientRepository , IFileService fileService)
         {
             _doctorRepository = doctorRepository;
             _doctorPatientRepository = doctorPatientRepository;
             _patientRepository = patientRepository;
+            _fileService = fileService;
+        }
+
+        public async Task<ApiResponce<CertificateFileResponse>> GetMyCertificateAsync(string userId)
+        {
+            var doctorId = await _doctorRepository.getDoctorIdByUserId(userId);
+            if (doctorId == null)
+            {
+                return new ApiResponce<CertificateFileResponse>
+                {
+                    Success = false,
+                    Message = "Doctor not found."
+                };
+            }
+            return await GetCertificateByDoctorIdAsync(doctorId.Value);
+        }
+
+        public async Task<ApiResponce<CertificateFileResponse>> GetCertificateByDoctorIdAsync(int doctorId)
+        {
+            var doctor = await _doctorRepository.GetById(doctorId);
+            if (doctor is null)
+            {
+                return new ApiResponce<CertificateFileResponse>
+                {
+                    Success = false,
+                    Message = "Doctor not found."
+                };
+            }
+            // Old values such as "MBBS" are not files, so they are treated as "no certificate file"
+            var path = _fileService.GetCertificatePath(doctor.Certificate);
+            if (path is null)
+            {
+                return new ApiResponce<CertificateFileResponse>
+                {
+                    Success = false,
+                    Message = "No certificate file found for this doctor."
+                };
+            }
+            if (!new FileExtensionContentTypeProvider().TryGetContentType(path, out var contentType))
+            {
+                contentType = "application/octet-stream";
+            }
+            return new ApiResponce<CertificateFileResponse>
+            {
+                Success = true,
+                Message = "Certificate retrieved successfully.",
+                Data = new CertificateFileResponse
+                {
+                    FilePath = path,
+                    ContentType = contentType,
+                    DownloadName = "certificate" + Path.GetExtension(path)
+                }
+            };
         }
 
         public async Task<ApiResponce<IEnumerable<DoctorResponse>>> GetAvailableDoctorsAsync()

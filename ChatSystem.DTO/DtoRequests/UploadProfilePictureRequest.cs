@@ -7,6 +7,6 @@ namespace ChatSystem.DTO.DtoRequests
 {
     public class UploadProfilePictureRequest
     {
-        public IFormFile File { get; set; }
+        public IFormFile? File { get; set; }
     }
 }

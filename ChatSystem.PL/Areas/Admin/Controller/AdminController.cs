@@ -14,10 +14,23 @@ namespace ChatSystem.PL.Areas.Admin.Controller
     public class AdminController : ControllerBase
     {
         private readonly IAdminService _adminService;
+        private readonly IDoctorServices _doctorServices;
 
-        public AdminController(IAdminService adminService)
+        public AdminController(IAdminService adminService, IDoctorServices doctorServices)
         {
             _adminService = adminService;
+            _doctorServices = doctorServices;
+        }
+        [HttpGet("doctors/{doctorId}/certificate")]
+        public async Task<IActionResult> DownloadDoctorCertificate([FromRoute] int doctorId)
+        {
+            var response = await _doctorServices.GetCertificateByDoctorIdAsync(doctorId);
+            if (!response.Success)
+            {
+                return NotFound(response);
+            }
+
+            return PhysicalFile(response.Data!.FilePath, response.Data.ContentType, response.Data.DownloadName);
         }
         [HttpGet("profile")]
         public async Task<IActionResult> GetAdminProfile()
