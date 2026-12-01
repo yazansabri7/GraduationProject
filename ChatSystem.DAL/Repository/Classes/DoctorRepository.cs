@@ -32,6 +32,17 @@ namespace ChatSystem.DAL.Repository.Classes
             return affectedRows == 1;
         }
 
+        // Never goes below 0
+        public async Task DecrementPatientCountAsync(int doctorId)
+        {
+            await _context.Doctors
+                .Where(d => d.Id == doctorId && d.ActivePatientsCount > 0)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(
+                        d => d.ActivePatientsCount,
+                        d => d.ActivePatientsCount - 1));
+        }
+
         public async Task<IEnumerable<Doctor>> GetAvailableDoctorsAsync()
         {
             return await _context.Doctors.AsNoTracking().

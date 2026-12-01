@@ -1,4 +1,5 @@
 ﻿using ChatSystem.BLL.Interfaces;
+using ChatSystem.BLL.Services;
 using ChatSystem.DAL.Repository.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -34,6 +35,25 @@ namespace ChatSystem.PL.Areas.Patient.Controller
                 return NotFound(patientResponse);
             }
             var result = await _dctorPatientServices.AddDoctorPatientAsync(doctorId, patientResponse.Data, userId);
+            return Ok(result);
+        }
+        [HttpDelete("{doctorId}")]
+        public async Task<IActionResult> RemoveDoctor(int doctorId)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (userId == null) {
+              return  Unauthorized();
+            }
+            var patientResponse = await _patientServices.GetPatientIdByUserId(userId);
+            if (!patientResponse.Success)
+            {
+                return NotFound(patientResponse);
+            }
+            var result = await _dctorPatientServices.UnlinkAsync(doctorId, patientResponse.Data, userId, UnlinkedBy.Patient);
+            if (!result.Success)
+            {
+                return result.Message == DoctorPatientServices.NotConnectedMessage ? NotFound(result) : BadRequest(result);
+            }
             return Ok(result);
         }
     }

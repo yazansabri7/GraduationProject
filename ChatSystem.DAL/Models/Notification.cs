@@ -13,7 +13,8 @@ namespace ChatSystem.DAL.Models
         System = 5,
         DoctorRegistered = 6,
         DoctorApproved = 7,
-        DoctorRejected = 8
+        DoctorRejected = 8,
+        PatientUnlinked = 9
     }
     public class Notification: Entity
     {

@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using ChatSystem.BLL.Interfaces;
+using ChatSystem.BLL.Services;
 using System.Security.Claims;
 using ChatSystem.DTO.DtoRequests;
 
@@ -14,9 +15,11 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
     public class DoctorController : ControllerBase
     {
         private readonly IDoctorServices _doctorServices;
-        public DoctorController(IDoctorServices doctorServices)
+        private readonly IDoctorPatientServices _doctorPatientServices;
+        public DoctorController(IDoctorServices doctorServices, IDoctorPatientServices doctorPatientServices)
         {
             _doctorServices = doctorServices;
+            _doctorPatientServices = doctorPatientServices;
         }
 
         [HttpGet("certificate")]
@@ -50,6 +53,29 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             if (!response.Success)
             {
                 return BadRequest(response);
+            }
+
+            return Ok(response);
+        }
+        [HttpDelete("MyPatients/{patientId}")]
+        public async Task<IActionResult> RemovePatient([FromRoute] int patientId)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized();
+            }
+
+            var doctorResponse = await _doctorServices.GetDoctorIdByUserId(userId);
+            if (!doctorResponse.Success)
+            {
+                return NotFound(doctorResponse);
+            }
+
+            var response = await _doctorPatientServices.UnlinkAsync(doctorResponse.Data, patientId, userId, UnlinkedBy.Doctor);
+            if (!response.Success)
+            {
+                return response.Message == DoctorPatientServices.NotConnectedMessage ? NotFound(response) : BadRequest(response);
             }
 
             return Ok(response);

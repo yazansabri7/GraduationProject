@@ -12,6 +12,7 @@ namespace ChatSystem.DAL.QueryModels
         public int PatientId { get; set; }
         public string FullName { get; set; }
         public int UnreadMessagesCount { get; set; }
+        public bool IsActive { get; set; }
         public string? OtherPartyProfilePicture { get; set; }
         public string? LastMessage { get; set; }
         public string? LastMessageSenderId { get; set; }

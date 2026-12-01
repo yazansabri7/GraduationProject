@@ -11,6 +11,8 @@ namespace ChatSystem.BLL.Services
 {
     public class DoctorPatientServices : IDoctorPatientServices
     {
+        public const string NotConnectedMessage = "These users are not connected.";
+
         private readonly IDoctorPatientRepository _doctorPatientRepository;
         private readonly IDoctorRepository _doctorRepository;
         private readonly IPatientRepository _patientRepository;
@@ -103,21 +105,37 @@ namespace ChatSystem.BLL.Services
                     };
                 }
 
-                // Create DoctorPatient
-                await _doctorPatientRepository.AddAsync(
-                    new DoctorPatient
-                    {
-                        DoctorId = doctorId,
-                        PatientId = patientId
-                    });
+                // Re-link an inactive link, otherwise create a new one
+                var existingLink = await _doctorPatientRepository
+                    .GetByDoctorPatientAsync(doctorId, patientId, activeOnly: false);
 
-                // Create Chat
-                await _chatRepository.AddAsync(
-                    new Chat
-                    {
-                        DoctorId = doctorId,
-                        PatientId = patientId
-                    });
+                if (existingLink != null)
+                {
+                    existingLink.IsActive = true;
+                    existingLink.UnlinkedAt = null;
+                    existingLink.UnlinkedByUserId = null;
+                }
+                else
+                {
+                    await _doctorPatientRepository.AddAsync(
+                        new DoctorPatient
+                        {
+                            DoctorId = doctorId,
+                            PatientId = patientId
+                        });
+                }
+
+                // Create Chat (an existing chat is reused)
+                if (existingLink == null ||
+                    await _chatRepository.GetByDoctorPatientAsync(doctorId, patientId) == null)
+                {
+                    await _chatRepository.AddAsync(
+                        new Chat
+                        {
+                            DoctorId = doctorId,
+                            PatientId = patientId
+                        });
+                }
 
                 // Track notification without saving or sending
                 notification = await _notificationService
@@ -184,6 +202,128 @@ namespace ChatSystem.BLL.Services
             };
         }
 
+        public async Task<ApiResponce<bool>> UnlinkAsync(
+            int doctorId,
+            int patientId,
+            string callerUserId,
+            UnlinkedBy unlinkedBy)
+        {
+            try
+            {
+                await _unitOfWork.BeginTransactionAsync();
+
+                // Atomic: only one caller can deactivate the active link
+                var deactivated = await _doctorPatientRepository
+                    .DeactivateAsync(doctorId, patientId, callerUserId);
+
+                if (!deactivated)
+                {
+                    await _unitOfWork.RollbackAsync();
+
+                    return new ApiResponce<bool>
+                    {
+                        Success = false,
+                        Data = false,
+                        Message = NotConnectedMessage
+                    };
+                }
+
+                // Never below 0
+                await _doctorRepository.DecrementPatientCountAsync(doctorId);
+
+                await _unitOfWork.CommitAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Failed to unlink doctor {DoctorId} and patient {PatientId}.",
+                    doctorId,
+                    patientId);
+
+                try
+                {
+                    await _unitOfWork.RollbackAsync();
+                }
+                catch (Exception rollbackEx)
+                {
+                    _logger.LogError(
+                        rollbackEx,
+                        "Rollback failed for doctor {DoctorId} and patient {PatientId}.",
+                        doctorId,
+                        patientId);
+                }
+
+                return new ApiResponce<bool>
+                {
+                    Success = false,
+                    Data = false,
+                    Message = "Failed to unlink doctor and patient."
+                };
+            }
+
+            // Notifications after the commit (a failure here must not fail the request)
+            try
+            {
+                var doctor = await _doctorRepository.GetDoctorProfileAsync(doctorId);
+                var patient = await _patientRepository.GetPatientProfileAsync(patientId);
+                var chat = await _chatRepository.GetByDoctorPatientAsync(doctorId, patientId);
+
+                if (doctor != null && patient != null)
+                {
+                    var doctorName = doctor.User.FullName;
+                    var patientName = patient.User.FullName;
+
+                    if (unlinkedBy != UnlinkedBy.Doctor)
+                    {
+                        // Patient or admin: the doctor is told
+                        await _notificationService.CreateAsync(new CreateNotificationRequest
+                        {
+                            UserId = doctor.UserId,
+                            ActorUserId = callerUserId,
+                            Type = NotificationType.PatientUnlinked,
+                            Title = "Connection ended",
+                            Message = unlinkedBy == UnlinkedBy.Patient
+                                ? $"{patientName} ended the connection with you."
+                                : $"An administrator ended the connection between you and {patientName}.",
+                            ReferenceId = chat?.Id
+                        });
+                    }
+
+                    if (unlinkedBy != UnlinkedBy.Patient)
+                    {
+                        // Doctor or admin: the patient is told
+                        await _notificationService.CreateAsync(new CreateNotificationRequest
+                        {
+                            UserId = patient.UserId,
+                            ActorUserId = callerUserId,
+                            Type = NotificationType.PatientUnlinked,
+                            Title = "Connection ended",
+                            Message = unlinkedBy == UnlinkedBy.Doctor
+                                ? $"Dr. {doctorName} ended the connection with you."
+                                : $"An administrator ended the connection between you and Dr. {doctorName}.",
+                            ReferenceId = chat?.Id
+                        });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Doctor {DoctorId} and patient {PatientId} unlinked, but the notification failed.",
+                    doctorId,
+                    patientId);
+            }
+
+            return new ApiResponce<bool>
+            {
+                Success = true,
+                Data = true,
+                Message = "Connection ended successfully."
+            };
+        }
+
         public async Task<(bool Success, string? Message)>
             ValidateDoctorPatientAsync(
                 int doctorId,
@@ -204,9 +344,9 @@ namespace ChatSystem.BLL.Services
 
             var existingDoctorPatient =
                 await _doctorPatientRepository.GetByDoctorPatientAsync(
-                    doctorId, patientId);
+                    doctorId, patientId, activeOnly: false);
 
-            if (existingDoctorPatient != null)
+            if (existingDoctorPatient is { IsActive: true })
                 return (false, "Doctor and Patient are already connected.");
 
             return (true, null);

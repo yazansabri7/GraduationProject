@@ -17,11 +17,13 @@ namespace ChatSystem.PL.Areas.Admin.Controller
     {
         private readonly IAdminService _adminService;
         private readonly IDoctorServices _doctorServices;
+        private readonly IDoctorPatientServices _doctorPatientServices;
 
-        public AdminController(IAdminService adminService, IDoctorServices doctorServices)
+        public AdminController(IAdminService adminService, IDoctorServices doctorServices, IDoctorPatientServices doctorPatientServices)
         {
             _adminService = adminService;
             _doctorServices = doctorServices;
+            _doctorPatientServices = doctorPatientServices;
         }
         [HttpGet("doctors/{doctorId}/certificate")]
         public async Task<IActionResult> DownloadDoctorCertificate([FromRoute] int doctorId)
@@ -67,6 +69,21 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             if (!response.Success)
             {
                 return response.Message == AdminService.DoctorNotFoundMessage ? NotFound(response) : BadRequest(response);
+            }
+            return Ok(response);
+        }
+        [HttpDelete("doctors/{doctorId}/patients/{patientId}")]
+        public async Task<IActionResult> UnlinkDoctorPatient([FromRoute] int doctorId, [FromRoute] int patientId)
+        {
+            var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(adminUserId))
+            {
+                return Unauthorized();
+            }
+            var response = await _doctorPatientServices.UnlinkAsync(doctorId, patientId, adminUserId, UnlinkedBy.Admin);
+            if (!response.Success)
+            {
+                return response.Message == DoctorPatientServices.NotConnectedMessage ? NotFound(response) : BadRequest(response);
             }
             return Ok(response);
         }

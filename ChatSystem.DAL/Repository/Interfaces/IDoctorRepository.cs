@@ -13,6 +13,7 @@ namespace ChatSystem.DAL.Repository.Interfaces
         Task<Doctor?> GetByUserIdAsync(string userId);
         Task<List<Doctor>> GetByApprovalStatusAsync(DoctorApprovalStatus status);
         Task<bool> TryIncrementPatientCountAsync(int doctorId);
+        Task DecrementPatientCountAsync(int doctorId);
         Task<Doctor?> GetDoctorProfileAsync(int doctorId);
         Task SaveChangesAsync();
     }

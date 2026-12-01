@@ -92,6 +92,14 @@ namespace ChatSystem.DAL.Data
                 .Property(d => d.MaxPatients)
                 .HasDefaultValue(20);
 
+            builder.Entity<DoctorPatient>()
+                .Property(dp => dp.IsActive)
+                .HasDefaultValue(true);
+
+            builder.Entity<DoctorPatient>()
+                .Property(dp => dp.UnlinkedByUserId)
+                .HasMaxLength(450);
+
             builder.Entity<Doctor>()
                 .Property(d => d.ReviewedByUserId)
                 .HasMaxLength(450);

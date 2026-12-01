@@ -20,6 +20,7 @@ namespace ChatSystem.BLL.Services
         private readonly IPatientRepository _patientRepository;
         private readonly IDoctorRepository _doctorRepository;
         private readonly INotificationService _notificationService;
+        private readonly IDoctorPatientRepository _doctorPatientRepository;
 
         public MessageServices(
             IChatRepository chatRepository,
@@ -27,8 +28,10 @@ namespace ChatSystem.BLL.Services
             IPatientRepository patientRepository,
             IDoctorRepository doctorRepository,
             INotificationService notificationService,
+            IDoctorPatientRepository doctorPatientRepository,
             IUnitOfWork unitOfWork)
         {
+            _doctorPatientRepository = doctorPatientRepository;
             _chatRepository = chatRepository;
             _messageRepository = messageRepository;
             _patientRepository = patientRepository;
@@ -82,6 +85,16 @@ namespace ChatSystem.BLL.Services
                 {
                     Success = false,
                     Message = "You are not allowed to send messages in this chat."
+                };
+            }
+
+            // The chat stays readable after unlinking, but nobody can send in it
+            if (await _doctorPatientRepository.GetByDoctorPatientAsync(chat.DoctorId, chat.PatientId) == null)
+            {
+                return new ApiResponce<MessageResponce>
+                {
+                    Success = false,
+                    Message = "This conversation is closed."
                 };
             }
 
@@ -152,6 +165,16 @@ namespace ChatSystem.BLL.Services
                 {
                     Success = false,
                     Message = "You are not allowed to send messages in this chat."
+                };
+            }
+
+            // The chat stays readable after unlinking, but nobody can send in it
+            if (await _doctorPatientRepository.GetByDoctorPatientAsync(chat.DoctorId, chat.PatientId) == null)
+            {
+                return new ApiResponce<MessageResponce>
+                {
+                    Success = false,
+                    Message = "This conversation is closed."
                 };
             }
 
