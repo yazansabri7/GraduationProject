@@ -151,6 +151,9 @@ namespace ChatSystem.DAL.Migrations
                     b.Property<DateTime?>("RefreshTokenExpiration")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("ResetPasswordAttempts")
+                        .HasColumnType("int");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("nvarchar(max)");
 
