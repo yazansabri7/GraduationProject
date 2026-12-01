@@ -46,6 +46,7 @@ namespace ChatSystem.DAL.QueryModels
     {
         public string? City { get; set; }
         public Gender Gender { get; set; }
+        public DateTime? DateOfBirth { get; set; }
 
         // Patient
         public int? Age { get; set; }

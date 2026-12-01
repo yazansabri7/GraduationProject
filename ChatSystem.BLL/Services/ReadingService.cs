@@ -39,8 +39,25 @@ namespace ChatSystem.BLL.Services
             return null;
         }
 
-        public async Task<ApiResponce<List<ReadingResponse>>> GetReadingsAsync( string userId)
+        private static string? ValidatePaging(int page, int pageSize)
         {
+            return page < 1 || pageSize < 1 || pageSize > 200
+                ? "Page must be 1 or more and page size between 1 and 200."
+                : null;
+        }
+
+        public async Task<ApiResponce<List<ReadingResponse>>> GetReadingsAsync(string userId, int page = 1, int pageSize = 50)
+        {
+            var pagingError = ValidatePaging(page, pageSize);
+            if (pagingError != null)
+            {
+                return new ApiResponce<List<ReadingResponse>>
+                {
+                    Data = null,
+                    Message = pagingError,
+                    Success = false
+                };
+            }
             var patientIdFromDb = await _patientRepository.getPatientIdByUserId(userId);
             if (patientIdFromDb is null)
             {
@@ -51,7 +68,7 @@ namespace ChatSystem.BLL.Services
                     Success = false
                 };
             }
-            var readings = await _readingRepository.GetReadingsByPatientIdAsync(patientIdFromDb.Value);
+            var readings = await _readingRepository.GetReadingsByPatientIdAsync(patientIdFromDb.Value, page, pageSize);
 
             return new ApiResponce<List<ReadingResponse>>
             {
@@ -219,8 +236,18 @@ namespace ChatSystem.BLL.Services
             };
         }
 
-        public async Task<ApiResponce<List<ReadingResponse>>> GetReadingForDoctorAsync(int patientId, string doctorUserId)
+        public async Task<ApiResponce<List<ReadingResponse>>> GetReadingForDoctorAsync(int patientId, string doctorUserId, int page = 1, int pageSize = 50)
         {
+            var pagingError = ValidatePaging(page, pageSize);
+            if (pagingError != null)
+            {
+                return new ApiResponce<List<ReadingResponse>>
+                {
+                    Data = null,
+                    Message = pagingError,
+                    Success = false
+                };
+            }
             var isAssigned = await _doctorPatientRepository.IsDoctorAssignedToPatientAsync(doctorUserId, patientId);
             if (!isAssigned)
             {
@@ -232,7 +259,7 @@ namespace ChatSystem.BLL.Services
                 };
             }
             
-            var readings = await _readingRepository.GetReadingsByPatientIdAsync(patientId);
+            var readings = await _readingRepository.GetReadingsByPatientIdAsync(patientId, page, pageSize);
             var result = readings.Adapt<List<ReadingResponse>>();
             return new ApiResponce<List<ReadingResponse>>
             {

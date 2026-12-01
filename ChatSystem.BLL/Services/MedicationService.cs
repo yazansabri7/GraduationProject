@@ -4,6 +4,7 @@ using ChatSystem.DAL.Repository.Interfaces;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
 using Mapster;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -17,13 +18,16 @@ namespace ChatSystem.BLL.Services
         private readonly IDoctorPatientRepository _doctorPatientRepository;
         private readonly INotificationService _notificationService;
         private readonly IUserRepository _userRepository;
+        private readonly ILogger<MedicationService> _logger;
 
         public MedicationService(IMedicationRepository medicationRepository 
             , IPatientRepository patientRepository
             , IDoctorPatientRepository doctorPatientRepository
             , INotificationService notificationService
-            , IUserRepository userRepository)
+            , IUserRepository userRepository
+            , ILogger<MedicationService> logger)
         {
+            _logger = logger;
             _medicationRepository = medicationRepository;
             _patientRepository = patientRepository;
             _doctorPatientRepository = doctorPatientRepository;
@@ -223,12 +227,12 @@ namespace ChatSystem.BLL.Services
             }
             catch (Exception error)
             {
+                _logger.LogError(error, "Failed to add a medication for patient user {UserId}", patientUserId);
                 return new ApiResponce<bool>
                 {
                     Success = false,
-                    Message = $"An error occurred: {error.Message}",
-                    Data = false,
-                    Errors = new List<string> { error.StackTrace }
+                    Message = "An error occurred while adding the medication.",
+                    Data = false
                 };
             }
         }

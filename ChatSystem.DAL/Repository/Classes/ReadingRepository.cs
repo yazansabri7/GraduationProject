@@ -43,12 +43,16 @@ namespace ChatSystem.DAL.Repository.Classes
             return true;
         }
 
-        public async Task<List<Reading>> GetReadingsByPatientIdAsync(int patientId)
+        public async Task<List<Reading>> GetReadingsByPatientIdAsync(int patientId, int page, int pageSize)
         {
             return await _context.Readings
                 .Include(r => r.GlucoseReading)
                 .Include(r => r.BloodPressure)
                 .Where(r => r.PatientId == patientId)
+                .OrderByDescending(r => r.Timestamp)
+                .ThenByDescending(r => r.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
         }
 

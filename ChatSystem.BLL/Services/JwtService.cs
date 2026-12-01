@@ -35,9 +35,10 @@ namespace ChatSystem.BLL.Services
             {
                  new Claim(ClaimTypes.NameIdentifier,user.Id),
                 new Claim(ClaimTypes.Email,user.Email),
-                new Claim(ClaimTypes.Name,user.UserName),
-                new Claim(ClaimTypes.Role,string.Join(",",roles))
+                new Claim(ClaimTypes.Name,user.UserName)
             };
+            // One role claim per role (not one comma-joined claim)
+            claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
             var token = new JwtSecurityToken(
                 issuer: _configuration["Jwt:Issuer"],

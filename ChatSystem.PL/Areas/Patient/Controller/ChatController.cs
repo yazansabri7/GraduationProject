@@ -5,6 +5,7 @@ using ChatSystem.PL.Hubs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 
 namespace ChatSystem.PL.Areas.Patient.Controller
@@ -79,6 +80,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
 
 
         [HttpPost("{chatId}")]
+        [EnableRateLimiting("messages")]
         public async Task<IActionResult> CreateMessages(int chatId, [FromBody] MessageRequest request)
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;

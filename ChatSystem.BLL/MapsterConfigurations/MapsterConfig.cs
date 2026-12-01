@@ -1,5 +1,6 @@
 ﻿using ChatSystem.BLL.Services;
 using ChatSystem.DAL.Models;
+using ChatSystem.DAL.Utils;
 using ChatSystem.DTO.DtoResponce;
 using Mapster;
 using System;
@@ -25,6 +26,7 @@ namespace ChatSystem.BLL.MapsterConfigurations
                 .Map(dest => dest.City, src => src.User.City)
                 .Map(dest => dest.DateOfBirth, src => src.User.DateOfBirth)
                 .Map(dest => dest.Gender, src => src.User.Gender)
+                .Map(dest => dest.Age, src => AgeCalculator.FromDateOfBirth(src.User.DateOfBirth, src.Age))
                 .Map(dest => dest.ProfilePicture, src =>
                     ProfilePictureUrl.Build(MapContext.Current.Parameters["Scheme"].ToString(), MapContext.Current.Parameters["Host"].ToString(), src.User.ProfilePicture));
 
@@ -59,6 +61,7 @@ namespace ChatSystem.BLL.MapsterConfigurations
                 .NewConfig()
                 .Map(dest => dest.PatientId, src => src.Id)
                 .Map(dest => dest.FullName, src => src.User.FullName)
+                .Map(dest => dest.Age, src => AgeCalculator.FromDateOfBirth(src.User.DateOfBirth, src.Age))
                 .Map(dest => dest.ProfilePicture, src =>
                     ProfilePictureUrl.Build(MapContext.Current.Parameters["Scheme"].ToString(), MapContext.Current.Parameters["Host"].ToString(), src.User.ProfilePicture));
 
