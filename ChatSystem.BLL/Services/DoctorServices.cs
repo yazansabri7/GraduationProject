@@ -8,6 +8,7 @@ using Mapster;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -20,8 +21,12 @@ namespace ChatSystem.BLL.Services
         private readonly IDoctorPatientRepository _doctorPatientRepository;
         private readonly IPatientRepository _patientRepository;
         private readonly IFileService _fileService;
-        public DoctorServices(IDoctorRepository doctorRepository , IDoctorPatientRepository doctorPatientRepository , IPatientRepository patientRepository , IFileService fileService)
+        private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly ILogger<DoctorServices> _logger;
+        public DoctorServices(IDoctorRepository doctorRepository , IDoctorPatientRepository doctorPatientRepository , IPatientRepository patientRepository , IFileService fileService , IHttpContextAccessor httpContextAccessor , ILogger<DoctorServices> logger)
         {
+            _httpContextAccessor = httpContextAccessor;
+            _logger = logger;
             _doctorRepository = doctorRepository;
             _doctorPatientRepository = doctorPatientRepository;
             _patientRepository = patientRepository;
@@ -94,7 +99,10 @@ namespace ChatSystem.BLL.Services
                     {
                         Id = doctor.Id,
                         DoctorName = doctor.User.FullName,
-                        ProfileImage = doctor.User.ProfilePicture,
+                        Specialization = doctor.Specialization,
+                        ProfileImage = ProfilePictureUrl.Build(
+                            _httpContextAccessor.HttpContext?.Request,
+                            doctor.User.ProfilePicture),
                         IsAvailable = doctor.IsAvailable
                     };
 
@@ -110,10 +118,11 @@ namespace ChatSystem.BLL.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Failed to retrieve available doctors");
                 return new ApiResponce<IEnumerable<DoctorResponse>>
                 {
                     Success = false,
-                    Message = $"An error occurred while retrieving available doctors: {ex.Message}"
+                    Message = "An error occurred while retrieving available doctors."
                 };
             }
         }

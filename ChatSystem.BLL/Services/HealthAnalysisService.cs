@@ -16,6 +16,7 @@ namespace ChatSystem.BLL.Services
     public class HealthAnalysisService : IHealthAnalysisService
     {
         private const int ReadingsToAnalyze = 5;
+        private const int ForceAnalysisCooldownSeconds = 60;
 
         private static readonly string[] OverallStatuses = { "Good", "Stable", "NeedsAttention", "Critical" };
         private static readonly string[] RiskLevels = { "Low", "Medium", "High" };
@@ -135,9 +136,17 @@ namespace ChatSystem.BLL.Services
             // 3. Cache by input hash
             var inputHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(inputJson)));
 
+            var lastAlert = await _alertRepository.GetLatestByPatientIdAsync(patientId);
+
+            // force is ignored when the latest analysis is less than a minute old
+            if (force && lastAlert is not null &&
+                DateTime.UtcNow - lastAlert.CreatedAt < TimeSpan.FromSeconds(ForceAnalysisCooldownSeconds))
+            {
+                return Ok(MapAlert(lastAlert, isCached: true), "Please wait a minute before requesting a new analysis");
+            }
+
             if (!force)
             {
-                var lastAlert = await _alertRepository.GetLatestByPatientIdAsync(patientId);
                 if (lastAlert is not null &&
                     string.Equals(lastAlert.InputHash, inputHash, StringComparison.OrdinalIgnoreCase))
                 {
@@ -316,7 +325,7 @@ namespace ChatSystem.BLL.Services
                     heightCm = Math.Round(heightCm, 1),
                     weightKg = Math.Round(patient.Weight, 1),
                     bmi,
-                    currentMedications = medications.Select(m => new
+                    currentMedications = medications.OrderBy(m => m.Id).Select(m => new
                     {
                         name = m.Name,
                         dosage = m.Dosage,

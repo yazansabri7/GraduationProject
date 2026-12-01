@@ -26,6 +26,19 @@ namespace ChatSystem.BLL.Services
             _doctorPatientRepository = doctorPatientRepository;
         }
 
+        private static string? ValidateBloodPressure(int? systolic, int? diastolic)
+        {
+            if (systolic.HasValue != diastolic.HasValue)
+            {
+                return "Both systolic and diastolic are required for a blood pressure reading.";
+            }
+            if (systolic.HasValue && diastolic >= systolic)
+            {
+                return "Diastolic must be lower than systolic.";
+            }
+            return null;
+        }
+
         public async Task<ApiResponce<List<ReadingResponse>>> GetReadingsAsync( string userId)
         {
             var patientIdFromDb = await _patientRepository.getPatientIdByUserId(userId);
@@ -56,6 +69,16 @@ namespace ChatSystem.BLL.Services
                 {
                     Data = false,
                     Message = "Patient not found",
+                    Success = false
+                };
+            }
+            var bpError = ValidateBloodPressure(request.Systolic, request.Diastolic);
+            if (bpError != null)
+            {
+                return new ApiResponce<bool>
+                {
+                    Data = false,
+                    Message = bpError,
                     Success = false
                 };
             }
@@ -120,6 +143,16 @@ namespace ChatSystem.BLL.Services
                 {
                     Data = false,
                     Message = "Reading not found",
+                    Success = false
+                };
+            }
+            var bpError = ValidateBloodPressure(request.Systolic, request.Diastolic);
+            if (bpError != null)
+            {
+                return new ApiResponce<bool>
+                {
+                    Data = false,
+                    Message = bpError,
                     Success = false
                 };
             }

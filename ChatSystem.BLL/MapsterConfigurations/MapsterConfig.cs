@@ -1,4 +1,5 @@
-﻿using ChatSystem.DAL.Models;
+﻿using ChatSystem.BLL.Services;
+using ChatSystem.DAL.Models;
 using ChatSystem.DTO.DtoResponce;
 using Mapster;
 using System;
@@ -25,9 +26,7 @@ namespace ChatSystem.BLL.MapsterConfigurations
                 .Map(dest => dest.DateOfBirth, src => src.User.DateOfBirth)
                 .Map(dest => dest.Gender, src => src.User.Gender)
                 .Map(dest => dest.ProfilePicture, src =>
-                    string.IsNullOrEmpty(src.User.ProfilePicture)
-                        ? null
-                        : $"{MapContext.Current.Parameters["Scheme"]}://{MapContext.Current.Parameters["Host"]}/images/ProfilePictures/{src.User.ProfilePicture}");
+                    ProfilePictureUrl.Build(MapContext.Current.Parameters["Scheme"].ToString(), MapContext.Current.Parameters["Host"].ToString(), src.User.ProfilePicture));
 
 
 
@@ -41,9 +40,7 @@ namespace ChatSystem.BLL.MapsterConfigurations
                 .Map(dest => dest.DateOfBirth, src => src.User.DateOfBirth)
                 .Map(dest => dest.Gender, src => src.User.Gender)
                 .Map(dest => dest.ProfilePicture, src =>
-                    string.IsNullOrEmpty(src.User.ProfilePicture)
-                        ? null
-                        : $"{MapContext.Current.Parameters["Scheme"]}://{MapContext.Current.Parameters["Host"]}/images/ProfilePictures/{src.User.ProfilePicture}")
+                    ProfilePictureUrl.Build(MapContext.Current.Parameters["Scheme"].ToString(), MapContext.Current.Parameters["Host"].ToString(), src.User.ProfilePicture))
                 .Map(dest => dest.Specialization, src => src.Specialization)
                 .Map(dest => dest.IsAvailable, src => src.IsAvailable)
                 .Map(dest => dest.ActivePatientsCount, src => src.ActivePatientsCount)
@@ -53,9 +50,7 @@ namespace ChatSystem.BLL.MapsterConfigurations
             TypeAdapterConfig<ApplicationUser, AdminProfileResponse>
                 .NewConfig()
                 .Map(dest => dest.ProfilePicture, src =>
-                    string.IsNullOrEmpty(src.ProfilePicture)
-                        ? null
-                        : $"{MapContext.Current.Parameters["Scheme"]}://{MapContext.Current.Parameters["Host"]}/images/ProfilePictures/{src.ProfilePicture}");
+                    ProfilePictureUrl.Build(MapContext.Current.Parameters["Scheme"].ToString(), MapContext.Current.Parameters["Host"].ToString(), src.ProfilePicture));
 
 
 
@@ -65,9 +60,7 @@ namespace ChatSystem.BLL.MapsterConfigurations
                 .Map(dest => dest.PatientId, src => src.Id)
                 .Map(dest => dest.FullName, src => src.User.FullName)
                 .Map(dest => dest.ProfilePicture, src =>
-                    string.IsNullOrEmpty(src.User.ProfilePicture)
-                        ? null
-                        : $"{MapContext.Current.Parameters["Scheme"]}://{MapContext.Current.Parameters["Host"]}/images/ProfilePictures/{src.User.ProfilePicture}");
+                    ProfilePictureUrl.Build(MapContext.Current.Parameters["Scheme"].ToString(), MapContext.Current.Parameters["Host"].ToString(), src.User.ProfilePicture));
 
 
         }

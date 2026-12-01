@@ -43,12 +43,9 @@ namespace ChatSystem.BLL.Services
 
             response.ActorName = actor?.FullName;
 
-            var request = _httpContextAccessor.HttpContext?.Request;
-
-            response.ActorProfilePicture =
-                string.IsNullOrEmpty(actor?.ProfilePicture) || request == null
-                    ? null
-                    : $"{request.Scheme}://{request.Host}/images/ProfilePictures/{actor.ProfilePicture}";
+            response.ActorProfilePicture = ProfilePictureUrl.Build(
+                _httpContextAccessor.HttpContext?.Request,
+                actor?.ProfilePicture);
 
             return response;
         }

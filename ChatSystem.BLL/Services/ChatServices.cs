@@ -5,6 +5,7 @@ using ChatSystem.DAL.Repository.Interfaces;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
 using Mapster;
+using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -15,8 +16,10 @@ namespace ChatSystem.BLL.Services
     {
         private readonly IChatRepository _chatRepository;
         private readonly IDoctorPatientRepository _patientRepository;
-        public ChatServices(IChatRepository chatRepository, IDoctorPatientRepository patientRepository)
+        private readonly IHttpContextAccessor _httpContextAccessor;
+        public ChatServices(IChatRepository chatRepository, IDoctorPatientRepository patientRepository, IHttpContextAccessor httpContextAccessor)
         {
+            _httpContextAccessor = httpContextAccessor;
             _chatRepository = chatRepository;
             _patientRepository = patientRepository;
         }
@@ -59,6 +62,9 @@ namespace ChatSystem.BLL.Services
             var response = chats.Select(chat =>
             {
                 var dto = chat.Adapt<ChatQueryModel>();
+                dto.OtherPartyProfilePicture = ProfilePictureUrl.Build(
+                    _httpContextAccessor.HttpContext?.Request,
+                    dto.OtherPartyProfilePicture);
 
                 return dto;
             }).ToList();
@@ -116,6 +122,9 @@ namespace ChatSystem.BLL.Services
             var response = chats.Select(chat =>
             {
                 var dto = chat.Adapt <ChatQueryModel>();
+                dto.OtherPartyProfilePicture = ProfilePictureUrl.Build(
+                    _httpContextAccessor.HttpContext?.Request,
+                    dto.OtherPartyProfilePicture);
 
 
                 return dto;
