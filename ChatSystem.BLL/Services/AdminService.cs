@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using ChatSystem.DAL.Transaction.Interface;
 using ChatSystem.DAL.Repository.Interfaces;
@@ -25,7 +26,9 @@ namespace ChatSystem.BLL.Services
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IDoctorRepository _doctorRepository;
         private readonly INotificationService _notificationService;
-        private readonly IEmailSender _emailSender;
+        private readonly IEmailService _emailSender;
+        private readonly IConfiguration _configuration;
+        private readonly IForceLogoutSender _forceLogoutSender;
         private readonly IFileService _fileService;
         private readonly ILogger<AdminService> _logger;
         private readonly IAdminRepository _adminRepository;
@@ -37,7 +40,9 @@ namespace ChatSystem.BLL.Services
         public AdminService(UserManager<ApplicationUser> userManager
             , IDoctorRepository doctorRepository
             , INotificationService notificationService
-            , IEmailSender emailSender
+            , IEmailService emailSender
+            , IConfiguration configuration
+            , IForceLogoutSender forceLogoutSender
             , IFileService fileService
             , ILogger<AdminService> logger
             , IAdminRepository adminRepository
@@ -55,6 +60,8 @@ namespace ChatSystem.BLL.Services
             _doctorRepository = doctorRepository;
             _notificationService = notificationService;
             _emailSender = emailSender;
+            _configuration = configuration;
+            _forceLogoutSender = forceLogoutSender;
             _fileService = fileService;
             _logger = logger;
         }
@@ -114,10 +121,9 @@ namespace ChatSystem.BLL.Services
                     ReferenceId = doctor.Id
                 });
                 var user = await _userManager.FindByIdAsync(doctor.UserId);
-                if (user?.Email is not null)
+                if (user is not null)
                 {
-                    await _emailSender.SendEmailAsync(user.Email, "Account approved",
-                        "<p>Your ChatSystem doctor account has been approved. You can now log in.</p>");
+                    await SendUserEmailAsync(user, EmailTemplates.DoctorApproved(user.FullName, LoginUrl));
                 }
             }
             catch (Exception ex)
@@ -171,10 +177,9 @@ namespace ChatSystem.BLL.Services
                     Message = message.Length > 500 ? message[..500] : message,
                     ReferenceId = doctor.Id
                 });
-                if (user?.Email is not null)
+                if (user is not null)
                 {
-                    await _emailSender.SendEmailAsync(user.Email, "Registration rejected",
-                        $"<p>Your ChatSystem doctor registration was rejected. Reason: {System.Net.WebUtility.HtmlEncode(reason)}. You can upload a new certificate.</p>");
+                    await SendUserEmailAsync(user, EmailTemplates.DoctorRejected(user.FullName, reason));
                 }
             }
             catch (Exception ex)
@@ -285,19 +290,35 @@ namespace ChatSystem.BLL.Services
         }
 
         // Email failures never fail the action
-        private async Task SendUserEmailAsync(ApplicationUser user, string subject, string body)
+        private async Task SendUserEmailAsync(ApplicationUser user, EmailContent email)
         {
             try
             {
                 if (user.Email is not null)
                 {
-                    await _emailSender.SendEmailAsync(user.Email, subject, body);
-                    _logger.LogInformation("Email '{Subject}' sent to user {UserId}", subject, user.Id);
+                    await _emailSender.SendEmailAsync(user.Email, email.Subject, email.Html, email.Text);
+                    _logger.LogInformation("Email '{Subject}' sent to user {UserId}", email.Subject, user.Id);
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Email '{Subject}' to user {UserId} failed", subject, user.Id);
+                _logger.LogWarning(ex, "Email '{Subject}' to user {UserId} failed", email.Subject, user.Id);
+            }
+        }
+
+        // The "Log in" button is hidden when the frontend URL is empty
+        private string? LoginUrl => _configuration["App:FrontendUrl"];
+
+        // The user's open SignalR connections are closed (a failure never fails the action)
+        private async Task ForceLogoutAsync(string userId, string reason)
+        {
+            try
+            {
+                await _forceLogoutSender.ForceLogoutAsync(userId, reason);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "ForceLogout for user {UserId} failed", userId);
             }
         }
 
@@ -334,8 +355,8 @@ namespace ChatSystem.BLL.Services
             await _userManager.UpdateSecurityStampAsync(user);
             _cache.Remove(UserStatusCache.Key(user.Id));
 
-            await SendUserEmailAsync(user, "Account blocked",
-                $"<p>Your ChatSystem account has been blocked. Reason: {System.Net.WebUtility.HtmlEncode(reason)}</p>");
+            await ForceLogoutAsync(user.Id, "blocked");
+            await SendUserEmailAsync(user, EmailTemplates.AccountBlocked(user.FullName, reason));
             return new ApiResponce<bool> { Success = true, Data = true, Message = "User blocked successfully" };
         }
 
@@ -357,7 +378,7 @@ namespace ChatSystem.BLL.Services
             await _userManager.UpdateAsync(user);
             _cache.Remove(UserStatusCache.Key(user.Id));
 
-            await SendUserEmailAsync(user, "Account active again", "<p>Your ChatSystem account is active again.</p>");
+            await SendUserEmailAsync(user, EmailTemplates.AccountUnblocked(user.FullName, LoginUrl));
             return new ApiResponce<bool> { Success = true, Data = true, Message = "User unblocked successfully" };
         }
 
@@ -396,8 +417,8 @@ namespace ChatSystem.BLL.Services
                 await _doctorPatientServices.UnlinkAsync(link.DoctorId, link.PatientId, adminUserId, UnlinkedBy.Admin);
             }
 
-            await SendUserEmailAsync(user, "Account deleted",
-                $"<p>Your ChatSystem account has been deleted. Reason: {System.Net.WebUtility.HtmlEncode(reason)}. If you think this is a mistake, contact the administrator.</p>");
+            await ForceLogoutAsync(user.Id, "deleted");
+            await SendUserEmailAsync(user, EmailTemplates.AccountDeleted(user.FullName, reason));
             return new ApiResponce<bool> { Success = true, Data = true, Message = "User deleted successfully" };
         }
 
@@ -420,7 +441,7 @@ namespace ChatSystem.BLL.Services
             await _userManager.UpdateAsync(user);
             _cache.Remove(UserStatusCache.Key(user.Id));
 
-            await SendUserEmailAsync(user, "Account restored", "<p>Your ChatSystem account has been restored. You can log in again.</p>");
+            await SendUserEmailAsync(user, EmailTemplates.AccountRestored(user.FullName, LoginUrl));
             return new ApiResponce<bool> { Success = true, Data = true, Message = "User restored successfully" };
         }
 
@@ -497,8 +518,7 @@ namespace ChatSystem.BLL.Services
             }
 
             // The password is never sent
-            await SendUserEmailAsync(user, "Doctor account created",
-                "<p>An administrator created a ChatSystem doctor account for you. You can log in with this email. If you don't know your password, use 'Forgot password'.</p>");
+            await SendUserEmailAsync(user, EmailTemplates.AdminCreatedDoctor(user.FullName, LoginUrl));
             return new ApiResponce<int> { Success = true, Data = doctor.Id, Message = "Doctor created successfully" };
         }
 

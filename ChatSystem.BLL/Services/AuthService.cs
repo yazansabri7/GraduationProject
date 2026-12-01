@@ -25,7 +25,7 @@ namespace ChatSystem.BLL.Services
         private readonly IJwtService _jwtService;
         private readonly IDoctorRepository _doctorRepository;
         private readonly IUnitOfWork _unitOfWork;
-        private readonly IEmailSender _emailSender;
+        private readonly IEmailService _emailSender;
         private readonly IPatientRepository _patientRepository;
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly IFileService _fileService;
@@ -41,7 +41,7 @@ namespace ChatSystem.BLL.Services
         public AuthService(UserManager<ApplicationUser> userManager
             , IJwtService jwtService, IDoctorRepository doctorRepository
             , IUnitOfWork unitOfWork
-            ,IEmailSender emailSender
+            ,IEmailService emailSender
             ,IPatientRepository patientRepository
             ,SignInManager<ApplicationUser> signInManager
             ,IFileService fileService
@@ -207,7 +207,7 @@ namespace ChatSystem.BLL.Services
                 var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
                 token = Uri.EscapeDataString(token);
                 var emailUrl = $"{request.Scheme}://{request.Host}/api/Account/ConfirmEmail?&token={token}&userId={user.Id}";
-                await _emailSender.SendEmailAsync(user.Email, "Welcome to ChatSystem", $"<h1>Welcome {user.FullName} to ChatSystem</h1>" + $"<a href='{emailUrl}'>Confirm Email</a>");
+                await SendEmailAsync(user, EmailTemplates.DoctorRegistered(user.FullName, emailUrl));
 
 
 
@@ -297,7 +297,7 @@ namespace ChatSystem.BLL.Services
                 var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
                 token = Uri.EscapeDataString(token);
                 var emailUrl = $"{request.Scheme}://{request.Host}/api/Account/ConfirmEmail?&token={token}&userId={user.Id}";
-                await _emailSender.SendEmailAsync(user.Email, "Welcome to ChatSystem", $"<h1>Welcome {user.FullName} to ChatSystem</h1>" + $"<a href='{emailUrl}'>Confirm Email</a>");
+                await SendEmailAsync(user, EmailTemplates.PatientWelcome(user.FullName, emailUrl));
                 var patient = new Patient
                 {
                     UserId = user.Id,
@@ -382,7 +382,7 @@ namespace ChatSystem.BLL.Services
             user.ResetPasswordAttempts = 0;
             user.ResetCodeLastSentAt = now;
             user.ResetCodesSentInWindow++;
-            await _emailSender.SendEmailAsync(user.Email, "Reset Password", $"<p>Your code is {code}. It expires in {ResetCodeExpirationMinutes} minutes.</p>");
+            await SendEmailAsync(user, EmailTemplates.PasswordResetCode(user.FullName, code, ResetCodeExpirationMinutes));
             await _userManager.UpdateAsync(user);
             return new ForgetPasswordResponse
             {
@@ -456,7 +456,7 @@ namespace ChatSystem.BLL.Services
             user.RefreshTokenExpiration = null;
             await _userManager.UpdateAsync(user);
             await _userManager.UpdateSecurityStampAsync(user);
-            await _emailSender.SendEmailAsync(user.Email, "Password Reset Successful", $"<p>Your password has been reset successfully</p>");
+            await SendEmailAsync(user, EmailTemplates.PasswordChanged(user.FullName));
             return new ResetPasswordResponse
             {
                 Success = true,
@@ -615,6 +615,23 @@ namespace ChatSystem.BLL.Services
             };
         }
 
+        // An email failure never fails the action
+        private async Task SendEmailAsync(ApplicationUser user, EmailContent email)
+        {
+            try
+            {
+                if (user.Email is not null)
+                {
+                    await _emailSender.SendEmailAsync(user.Email, email.Subject, email.Html, email.Text);
+                    _logger.LogInformation("Email '{Subject}' sent to user {UserId}", email.Subject, user.Id);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Email '{Subject}' to user {UserId} failed", email.Subject, user.Id);
+            }
+        }
+
         // Persisted + real-time notification for every admin (never fails the caller)
         private async Task NotifyAdminsAsync(string actorUserId, string title, string message, int doctorId)
         {
@@ -722,6 +739,7 @@ namespace ChatSystem.BLL.Services
                 "Doctor resubmitted a certificate",
                 $"Dr. {user.FullName} uploaded a new certificate and is waiting for approval.",
                 doctor.Id);
+            await SendEmailAsync(user, EmailTemplates.CertificateResubmitted(user.FullName));
             return new RegisterResponse
             {
                 Success = true,
