@@ -34,6 +34,7 @@ namespace ChatSystem.DAL.Repository.Classes
             C.DoctorId,
             C.PatientId,
             FullName = C.DoctorPatient.Patient.User.FullName,
+            OtherPartyProfilePicture = C.DoctorPatient.Patient.User.ProfilePicture,
             C.CreatedAt,
             UnreadMessagesCount = _context.Messages
                 .Where(m =>
@@ -53,12 +54,12 @@ namespace ChatSystem.DAL.Repository.Classes
         .ToListAsync();
 
             return chats.Select(C => ToQueryModel(
-                C.Id, C.DoctorId, C.PatientId, C.FullName, C.CreatedAt,
+                C.Id, C.DoctorId, C.PatientId, C.FullName, C.OtherPartyProfilePicture, C.CreatedAt,
                 C.UnreadMessagesCount, C.Last?.Content, C.Last?.SenderId, C.Last?.CreatedAt)).ToList();
         }
 
         private static ChatQueryModel ToQueryModel(
-            int id, int doctorId, int patientId, string fullName, DateTime createdAt,
+            int id, int doctorId, int patientId, string fullName, string? otherPartyProfilePicture, DateTime createdAt,
             int unreadMessagesCount, string? lastContent, string? lastSenderId, DateTime? lastAt)
         {
             return new ChatQueryModel
@@ -67,6 +68,7 @@ namespace ChatSystem.DAL.Repository.Classes
                 DoctorId = doctorId,
                 PatientId = patientId,
                 FullName = fullName,
+                OtherPartyProfilePicture = otherPartyProfilePicture,
                 CreatedAt = createdAt,
                 UnreadMessagesCount = unreadMessagesCount,
                 LastMessage = lastContent != null && lastContent.Length > 100
@@ -100,6 +102,7 @@ namespace ChatSystem.DAL.Repository.Classes
                     c.DoctorId,
                     c.PatientId,
                     FullName = c.DoctorPatient.Doctor.User.FullName,
+                    OtherPartyProfilePicture = c.DoctorPatient.Doctor.User.ProfilePicture,
                     c.CreatedAt,
                     UnreadMessagesCount = _context.Messages
                         .Where(m =>
@@ -119,7 +122,7 @@ namespace ChatSystem.DAL.Repository.Classes
                 .ToListAsync();
 
             return chats.Select(c => ToQueryModel(
-                c.Id, c.DoctorId, c.PatientId, c.FullName, c.CreatedAt,
+                c.Id, c.DoctorId, c.PatientId, c.FullName, c.OtherPartyProfilePicture, c.CreatedAt,
                 c.UnreadMessagesCount, c.Last?.Content, c.Last?.SenderId, c.Last?.CreatedAt)).ToList();
         }
     }

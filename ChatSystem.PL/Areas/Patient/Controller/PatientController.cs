@@ -26,9 +26,9 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             var result = await _doctorServices.GetAvailableDoctorsAsync();
             if (!result.Success)
             {
-                return StatusCode(500, result.Message);
+                return StatusCode(500, result);
             }
-            return Ok(result.Data);
+            return Ok(result);
         }
         [HttpGet("Profile")]
         public async Task<IActionResult> GetPatientProfile()

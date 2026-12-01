@@ -4,6 +4,7 @@ using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 
 namespace ChatSystem.PL.Hubs
@@ -20,6 +21,7 @@ namespace ChatSystem.PL.Hubs
         private readonly INotificationService _notificationService;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IHubContext<ChatHub> _hubContext;
+        private readonly ILogger<ChatMessageSender> _logger;
 
         public ChatMessageSender(
             IMessageServices messageServices,
@@ -28,8 +30,10 @@ namespace ChatSystem.PL.Hubs
             IChatServices chatServices,
             INotificationService notificationService,
             UserManager<ApplicationUser> userManager,
-            IHubContext<ChatHub> hubContext)
+            IHubContext<ChatHub> hubContext,
+            ILogger<ChatMessageSender> logger)
         {
+            _logger = logger;
             _messageServices = messageServices;
             _doctorServices = doctorServices;
             _patientServices = patientServices;
@@ -52,7 +56,7 @@ namespace ChatSystem.PL.Hubs
                 return Fail("Chat does not exist.");
             }
 
-            string receiverUserId;
+            string? receiverUserId;
             ApiResponce<MessageResponce> result;
 
             if (user.IsInRole("Doctor"))
@@ -75,12 +79,7 @@ namespace ChatSystem.PL.Hubs
                 var patientUserId = await _patientServices
                     .GetUserIdByPatientId(chat.Data.PatientId);
 
-                if (!patientUserId.Success)
-                {
-                    return Fail("Patient not found.");
-                }
-
-                receiverUserId = patientUserId.Data!;
+                receiverUserId = patientUserId.Success ? patientUserId.Data : null;
             }
             else if (user.IsInRole("Patient"))
             {
@@ -102,65 +101,76 @@ namespace ChatSystem.PL.Hubs
                 var doctorUserId = await _doctorServices
                     .GetUserIdByDoctorId(chat.Data.DoctorId);
 
-                if (!doctorUserId.Success)
-                {
-                    return Fail("Doctor not found.");
-                }
-
-                receiverUserId = doctorUserId.Data!;
+                receiverUserId = doctorUserId.Success ? doctorUserId.Data : null;
             }
             else
             {
                 return Fail("Invalid user role.");
             }
 
-            // Real-time message + unread count for the receiver
-            await _hubContext.Clients.User(receiverUserId)
-                .SendAsync("ReceiveMessage", result.Data);
-
-            var unreadCountResult =
-                await _messageServices.GetUnreadMessagesCountAsync(receiverUserId);
-
-            if (unreadCountResult.Success)
+            // The message is already saved: a delivery/notification failure must not look like a failed send
+            try
             {
+                if (receiverUserId == null)
+                {
+                    _logger.LogWarning("Message {MessageId} saved but the receiver was not found.", result.Data?.Id);
+                    return result;
+                }
+
+                // Real-time message + unread count for the receiver
                 await _hubContext.Clients.User(receiverUserId)
-                    .SendAsync("UpdateUnreadCount", unreadCountResult.Data);
+                    .SendAsync("ReceiveMessage", result.Data);
+
+                var unreadCountResult =
+                    await _messageServices.GetUnreadMessagesCountAsync(receiverUserId);
+
+                if (unreadCountResult.Success)
+                {
+                    await _hubContext.Clients.User(receiverUserId)
+                        .SendAsync("UpdateUnreadCount", unreadCountResult.Data);
+                }
+
+                // Tell both sides to move this chat to the top of their list
+                var lastMessage = result.Data!.Content.Length > NotificationPreviewLength
+                    ? result.Data.Content[..NotificationPreviewLength]
+                    : result.Data.Content;
+
+                foreach (var chatUserId in new[] { userId, receiverUserId })
+                {
+                    await _hubContext.Clients.User(chatUserId).SendAsync("ChatUpdated", new
+                    {
+                        ChatId = chatId,
+                        LastMessage = lastMessage,
+                        LastMessageSenderId = userId,
+                        LastMessageAt = result.Data.CreatedAt,
+                        UnreadMessagesCount = await _messageServices
+                            .GetUnreadMessagesCountByChatAsync(chatId, chatUserId)
+                    });
+                }
+
+                // Persisted notification (one unread notification per chat)
+                var sender = await _userManager.FindByIdAsync(userId);
+                var content = result.Data!.Content;
+
+                await _notificationService.CreateOrUpdateUnreadAsync(
+                    new CreateNotificationRequest
+                    {
+                        UserId = receiverUserId,
+                        ActorUserId = userId,
+                        Type = NotificationType.NewMessage,
+                        Title = $"New message from {sender?.FullName}",
+                        Message = content.Length > NotificationPreviewLength
+                            ? content[..NotificationPreviewLength]
+                            : content,
+                        ReferenceId = chatId
+                    });
             }
-
-            // Tell both sides to move this chat to the top of their list
-            var lastMessage = result.Data!.Content.Length > NotificationPreviewLength
-                ? result.Data.Content[..NotificationPreviewLength]
-                : result.Data.Content;
-
-            foreach (var chatUserId in new[] { userId, receiverUserId })
+            catch (Exception ex)
             {
-                await _hubContext.Clients.User(chatUserId).SendAsync("ChatUpdated", new
-                {
-                    ChatId = chatId,
-                    LastMessage = lastMessage,
-                    LastMessageSenderId = userId,
-                    LastMessageAt = result.Data.CreatedAt,
-                    UnreadMessagesCount = await _messageServices
-                        .GetUnreadMessagesCountByChatAsync(chatId, chatUserId)
-                });
+                _logger.LogWarning(ex,
+                    "Message {MessageId} saved but real-time delivery or notification failed.",
+                    result.Data?.Id);
             }
-
-            // Persisted notification (one unread notification per chat)
-            var sender = await _userManager.FindByIdAsync(userId);
-            var content = result.Data!.Content;
-
-            await _notificationService.CreateOrUpdateUnreadAsync(
-                new CreateNotificationRequest
-                {
-                    UserId = receiverUserId,
-                    ActorUserId = userId,
-                    Type = NotificationType.NewMessage,
-                    Title = $"New message from {sender?.FullName}",
-                    Message = content.Length > NotificationPreviewLength
-                        ? content[..NotificationPreviewLength]
-                        : content,
-                    ReferenceId = chatId
-                });
 
             return result;
         }
