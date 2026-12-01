@@ -20,5 +20,18 @@ namespace ChatSystem.DAL.Repository.Interfaces
         Task<bool> MarkAsReadAsync(int notificationId, string userId);
 
         Task<int> MarkAllAsReadAsync(string userId);
+
+        Task<bool> UpdateUnreadAsync(
+            string userId,
+            NotificationType type,
+            int? referenceId,
+            string message);
+
+        Task<int> MarkAsReadByReferenceAsync(
+            string userId,
+            NotificationType type,
+            int referenceId);
+
+        Task<ApplicationUser?> GetActorAsync(string userId);
     }
 }

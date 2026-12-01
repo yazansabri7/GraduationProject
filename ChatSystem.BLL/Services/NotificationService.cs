@@ -7,6 +7,7 @@ using ChatSystem.DTO.DTO;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
 using Mapster;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
 namespace ChatSystem.BLL.Services
@@ -17,17 +18,39 @@ namespace ChatSystem.BLL.Services
         private readonly IUnitOfWork _unitOfWork;
         private readonly INotificationSender _notificationSender;
         private readonly ILogger<NotificationService> _logger;
+        private readonly IHttpContextAccessor _httpContextAccessor;
 
         public NotificationService(
             INotificationRepository notificationRepository,
             IUnitOfWork unitOfWork,
             INotificationSender notificationSender,
-            ILogger<NotificationService> logger)
+            ILogger<NotificationService> logger,
+            IHttpContextAccessor httpContextAccessor)
         {
             _notificationRepository = notificationRepository;
             _unitOfWork = unitOfWork;
             _notificationSender = notificationSender;
             _logger = logger;
+            _httpContextAccessor = httpContextAccessor;
+        }
+
+        // Map a notification and fill the actor name/picture (full URL or null)
+        private NotificationResponce ToResponce(
+            Notification notification,
+            ApplicationUser? actor)
+        {
+            var response = notification.Adapt<NotificationResponce>();
+
+            response.ActorName = actor?.FullName;
+
+            var request = _httpContextAccessor.HttpContext?.Request;
+
+            response.ActorProfilePicture =
+                string.IsNullOrEmpty(actor?.ProfilePicture) || request == null
+                    ? null
+                    : $"{request.Scheme}://{request.Host}/images/ProfilePictures/{actor.ProfilePicture}";
+
+            return response;
         }
 
         // Prepare notification without SaveChanges or SignalR
@@ -73,7 +96,12 @@ namespace ChatSystem.BLL.Services
         {
             ArgumentNullException.ThrowIfNull(notification);
 
-            var response = notification.Adapt<NotificationResponce>();
+            var actor = notification.ActorUserId == null
+                ? null
+                : await _notificationRepository.GetActorAsync(
+                    notification.ActorUserId);
+
+            var response = ToResponce(notification, actor);
 
             await _notificationSender.SendAsync(
                 notification.UserId,
@@ -138,6 +166,65 @@ namespace ChatSystem.BLL.Services
                 Message = "Notification created successfully.",
                 Data = response
             };
+        }
+
+        public async Task<ApiResponce<NotificationResponce>> CreateOrUpdateUnreadAsync(
+            CreateNotificationRequest request)
+        {
+            if (request == null ||
+                string.IsNullOrWhiteSpace(request.UserId) ||
+                string.IsNullOrWhiteSpace(request.Message))
+            {
+                return new ApiResponce<NotificationResponce>
+                {
+                    Success = false,
+                    Message = "Invalid notification data."
+                };
+            }
+
+            try
+            {
+                var updated = await _notificationRepository.UpdateUnreadAsync(
+                    request.UserId,
+                    request.Type,
+                    request.ReferenceId,
+                    request.Message);
+
+                if (updated)
+                {
+                    return new ApiResponce<NotificationResponce>
+                    {
+                        Success = true,
+                        Message = "Notification updated successfully."
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Failed to update notification for user {UserId}",
+                    request.UserId);
+
+                return new ApiResponce<NotificationResponce>
+                {
+                    Success = false,
+                    Message = "Failed to update notification."
+                };
+            }
+
+            return await CreateAsync(request);
+        }
+
+        public async Task MarkAsReadByReferenceAsync(
+            string userId,
+            NotificationType type,
+            int referenceId)
+        {
+            await _notificationRepository.MarkAsReadByReferenceAsync(
+                userId,
+                type,
+                referenceId);
         }
 
         // Get notifications using cursor pagination
@@ -208,7 +295,9 @@ namespace ChatSystem.BLL.Services
                 Message = "Notifications retrieved successfully.",
                 Data = new NotificationPageResponce
                 {
-                    Items = pageItems.Adapt<List<NotificationResponce>>(),
+                    Items = pageItems
+                        .Select(n => ToResponce(n, n.ActorUser))
+                        .ToList(),
                     HasMore = hasMore,
                     NextCursor = nextCursor
                 }

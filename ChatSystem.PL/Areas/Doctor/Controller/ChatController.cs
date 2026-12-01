@@ -1,5 +1,6 @@
 ﻿using ChatSystem.BLL.Interfaces;
 using ChatSystem.DTO.DtoRequests;
+using ChatSystem.PL.Hubs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -15,12 +16,15 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
         private readonly IChatServices _chatServices;
         private readonly IDoctorServices _doctorServices;
         private readonly IMessageServices _messageServices;
+        private readonly ChatMessageSender _messageSender;
 
         public ChatController(
             IChatServices chatServices,
             IDoctorServices doctorServices,
-            IMessageServices messageServices)
+            IMessageServices messageServices,
+            ChatMessageSender messageSender)
         {
+            _messageSender = messageSender;
             _chatServices = chatServices;
             _doctorServices = doctorServices;
             _messageServices = messageServices;
@@ -51,7 +55,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
         }
 
         [HttpGet("{chatId}/Messages")]
-        public async Task<IActionResult> GetMessages(int chatId)
+        public async Task<IActionResult> GetMessages(int chatId, [FromQuery] int? before = null, [FromQuery] int take = 50)
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
@@ -72,7 +76,9 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
                 await _messageServices.GetByChatIdForDoctorAsync(
                     chatId,
                     doctorId.Data,
-                    userId);
+                    userId,
+                    before,
+                    take);
 
             return Ok(result);
         }
@@ -83,13 +89,8 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             if (userId == null) {
             return Unauthorized();
             }
-            var doctor = await _doctorServices.GetDoctorIdByUserId(userId);
-            if (!doctor.Success) { 
-            return NotFound(doctor);
-            }
-
-            var result = await _messageServices.CreateAsyncForDoctor(chatId, doctor.Data, userId, request);
-            return Ok(result);
+            var result = await _messageSender.SendAsync(chatId, userId, User, request);
+            return result.Success ? Ok(result) : BadRequest(result);
         }
 
 

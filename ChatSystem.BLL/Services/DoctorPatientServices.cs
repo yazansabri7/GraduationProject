@@ -17,6 +17,7 @@ namespace ChatSystem.BLL.Services
         private readonly IUnitOfWork _unitOfWork;
         private readonly IChatRepository _chatRepository;
         private readonly INotificationService _notificationService;
+        private readonly IUserRepository _userRepository;
         private readonly ILogger<DoctorPatientServices> _logger;
 
         public DoctorPatientServices(
@@ -26,6 +27,7 @@ namespace ChatSystem.BLL.Services
             IUnitOfWork unitOfWork,
             IChatRepository chatRepository,
             INotificationService notificationService,
+            IUserRepository userRepository,
             ILogger<DoctorPatientServices> logger)
         {
             _doctorPatientRepository = doctorPatientRepository;
@@ -34,6 +36,7 @@ namespace ChatSystem.BLL.Services
             _unitOfWork = unitOfWork;
             _chatRepository = chatRepository;
             _notificationService = notificationService;
+            _userRepository = userRepository;
             _logger = logger;
         }
 
@@ -66,12 +69,15 @@ namespace ChatSystem.BLL.Services
                 };
             }
 
+            var patientName =
+                await _userRepository.GetFullNameByIdAsync(userIdForPatient);
+
             var notificationForDoctor = new CreateNotificationRequest
             {
                 Title = "New Patient Connected",
                 ActorUserId = userIdForPatient,
                 UserId = userIdForDoctor,
-                Message = $"You have a new patient connected with ID: {patientId}.",
+                Message = $"You have a new patient connected: {patientName}.",
                 Type = NotificationType.PatientAssigned
             };
 

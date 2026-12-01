@@ -12,8 +12,8 @@ namespace ChatSystem.BLL.Interfaces
 
 
 
-       Task<ApiResponce<List<MessageResponce>>>  GetByChatIdForPatientAsync(int chatId,int patientId ,string userId);
-        Task<ApiResponce<List<MessageResponce>>> GetByChatIdForDoctorAsync(int chatId, int doctorId , string userId);
+       Task<ApiResponce<List<MessageResponce>>>  GetByChatIdForPatientAsync(int chatId,int patientId ,string userId, int? before = null, int take = 50);
+        Task<ApiResponce<List<MessageResponce>>> GetByChatIdForDoctorAsync(int chatId, int doctorId , string userId, int? before = null, int take = 50);
 
         Task<ApiResponce<MessageResponce>> CreateAsyncForDoctor(
     int chatId,

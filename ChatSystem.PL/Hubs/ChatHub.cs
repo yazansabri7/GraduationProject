@@ -2,10 +2,12 @@
 using ChatSystem.BLL.Services;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using static Microsoft.EntityFrameworkCore.DbLoggerCategory.Database;
 namespace ChatSystem.PL.Hubs
 {
+    [Authorize]
     public class ChatHub:Hub
     {
         private static readonly Dictionary<string, HashSet<string>> _connections = new();
@@ -13,8 +15,10 @@ namespace ChatSystem.PL.Hubs
         private readonly IDoctorServices _doctorServices;
         private readonly IPatientServices _patientServices;
         private readonly IChatServices _chatServices;
-        public ChatHub(IMessageServices messageServices,IDoctorServices doctorServices,IPatientServices patientServices, IChatServices chatServices)
+        private readonly ChatMessageSender _messageSender;
+        public ChatHub(IMessageServices messageServices,IDoctorServices doctorServices,IPatientServices patientServices, IChatServices chatServices, ChatMessageSender messageSender)
         {
+            _messageSender = messageSender;
             _messageServices = messageServices;
             _doctorServices = doctorServices;
             _patientServices = patientServices;
@@ -30,140 +34,19 @@ namespace ChatSystem.PL.Hubs
                 throw new HubException("User is not authenticated.");
             }
 
-            // 2. نجيب الـ Chat
-            var chat = await _chatServices.GetByIdAsync(chatId);
-            
-            if (!chat.Success || chat.Data == null)
+            // 2. الإرسال والتنبيهات مشتركة مع الـ REST controllers
+            var result = await _messageSender.SendAsync(
+                chatId,
+                userId,
+                Context.User!,
+                new MessageRequest { Content = content });
+
+            if (!result.Success)
             {
-                throw new HubException("Chat does not exist.");
+                throw new HubException(result.Message);
             }
 
-            var request = new MessageRequest
-            {
-                Content = content
-            };
-
-            string? receiverUserId = null;
-            ApiResponce<MessageResponce>? result = null;
-
-            // 3. إذا المرسل Doctor
-            if (Context.User?.IsInRole("Doctor") == true)
-            {
-                var doctorId =
-                    await _doctorServices.GetDoctorIdByUserId(userId);
-
-                if (!doctorId.Success)
-                {
-                    throw new HubException("Doctor not found.");
-                }
-
-                // التأكد أن الدكتور صاحب هذه الـ Chat
-                if (chat.Data.DoctorId != doctorId.Data)
-                {
-                    throw new HubException(
-                        "You are not allowed to send messages in this chat.");
-                }
-
-                // إنشاء الرسالة
-                result = await _messageServices.CreateAsyncForDoctor(
-                    chatId,
-                    doctorId.Data,
-                    userId,
-                    request);
-
-                if (!result.Success)
-                {
-                    throw new HubException(result.Message);
-                }
-
-                // نجيب UserId للمريض
-                var patientUserId =
-                    await _patientServices.GetUserIdByPatientId(
-                        chat.Data.PatientId);
-
-                if (!patientUserId.Success)
-                {
-                    throw new HubException("Patient not found.");
-                }
-
-                receiverUserId = patientUserId.Data;
-            }
-
-            // 4. إذا المرسل Patient
-            else if (Context.User?.IsInRole("Patient") == true)
-            {
-                var patientId =
-                    await _patientServices.GetPatientIdByUserId(userId);
-
-                if (!patientId.Success)
-                {
-                    throw new HubException("Patient not found.");
-                }
-
-                // التأكد أن المريض صاحب هذه الـ Chat
-                if (chat.Data.PatientId != patientId.Data)
-                {
-                    throw new HubException(
-                        "You are not allowed to send messages in this chat.");
-                }
-
-                // إنشاء الرسالة
-                result = await _messageServices.CreateAsyncForPatient(
-                    chatId,
-                    patientId.Data,
-                    userId,
-                    request);
-
-                if (!result.Success)
-                {
-                    throw new HubException(result.Message);
-                }
-
-                // نجيب UserId للدكتور
-                var doctorUserId =
-                    await _doctorServices.GetUserIdByDoctorId(
-                        chat.Data.DoctorId);
-
-                if (!doctorUserId.Success)
-                {
-                    throw new HubException("Doctor not found.");
-                }
-
-                receiverUserId = doctorUserId.Data;
-            }
-
-            else
-            {
-                throw new HubException("Invalid user role.");
-            }
-
-            // 5. إرسال الرسالة للطرف الآخر فقط
-            await Clients.User(receiverUserId!)
-                .SendAsync("ReceiveMessage", result!.Data);
-            var unreadCountResult = await _messageServices.GetUnreadMessagesCountAsync(receiverUserId!);
-            if(unreadCountResult.Success)
-            {
-                await Clients.User(receiverUserId!).SendAsync("UpdateUnreadCount", unreadCountResult.Data);
-            }
-
-            await Clients.User(receiverUserId!)
-                .SendAsync(
-                "ReceiveNotification",
-                 new
-                 {
-                     Title = Context.User?.IsInRole("Doctor") == true
-                        ? "new message from doctor"
-                         : "new message from patient",
-
-                     Body = content,
-                     ChatId = chatId,
-                     SenderId = userId,
-                     Sound = "notification.mp3",
-                     SentAt = DateTime.UtcNow
-                 });
-
-
-            // 6. السطر الناقص: إرجاع الرسالة للمرسل
+            // 3. إرجاع الرسالة للمرسل
             return result.Data!;
         }
 
@@ -176,14 +59,6 @@ namespace ChatSystem.PL.Hubs
                 throw new HubException("User is not authenticated.");
             }
 
-            var result = await _messageServices
-                .MarkMessagesAsReadAsync(chatId, userId);
-
-            if (!result)
-            {
-                return;
-            }
-
             var chat = await _chatServices.GetByIdAsync(chatId);
 
             if (!chat.Success || chat.Data == null)
@@ -193,8 +68,16 @@ namespace ChatSystem.PL.Hubs
 
             string? senderUserId = null;
 
+            // التأكد أن المستخدم هو الدكتور أو المريض صاحب هذه الـ Chat
             if (Context.User?.IsInRole("Doctor") == true)
             {
+                var doctorId = await _doctorServices.GetDoctorIdByUserId(userId);
+
+                if (!doctorId.Success || chat.Data.DoctorId != doctorId.Data)
+                {
+                    throw new HubException("You are not allowed to access this chat.");
+                }
+
                 var patient = await _patientServices
                     .GetUserIdByPatientId(chat.Data.PatientId);
 
@@ -205,6 +88,13 @@ namespace ChatSystem.PL.Hubs
             }
             else if (Context.User?.IsInRole("Patient") == true)
             {
+                var patientId = await _patientServices.GetPatientIdByUserId(userId);
+
+                if (!patientId.Success || chat.Data.PatientId != patientId.Data)
+                {
+                    throw new HubException("You are not allowed to access this chat.");
+                }
+
                 var doctor = await _doctorServices
                     .GetUserIdByDoctorId(chat.Data.DoctorId);
 
@@ -212,6 +102,28 @@ namespace ChatSystem.PL.Hubs
                 {
                     senderUserId = doctor.Data;
                 }
+            }
+            else
+            {
+                throw new HubException("You are not allowed to access this chat.");
+            }
+
+            var result = await _messageServices
+                .MarkMessagesAsReadAsync(chatId, userId);
+
+            if (!result)
+            {
+                return;
+            }
+
+            // الرقم الجديد للرسائل غير المقروءة للمستخدم نفسه
+            var unreadCountResult = await _messageServices
+                .GetUnreadMessagesCountAsync(userId);
+
+            if (unreadCountResult.Success)
+            {
+                await Clients.Caller
+                    .SendAsync("UpdateUnreadCount", unreadCountResult.Data);
             }
 
             if (!string.IsNullOrEmpty(senderUserId))

@@ -132,6 +132,8 @@ builder.Services.AddScoped< INotificationService,NotificationService>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<INotificationSender,SignalRNotificationSender>();
 builder.Services.AddSignalR();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ChatMessageSender>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 
 // AI health analysis (Gemini). ApiKey comes from user-secrets / env var Gemini__ApiKey

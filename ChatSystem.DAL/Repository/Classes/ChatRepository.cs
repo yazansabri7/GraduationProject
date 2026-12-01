@@ -40,7 +40,6 @@ namespace ChatSystem.DAL.Repository.Classes
                     m.ChatId == C.Id &&
                     m.SenderId != userId &&
                     !m.IsRead)
-                .Take(10)
                 .Count()
         }   )
         .ToListAsync();
@@ -53,7 +52,7 @@ namespace ChatSystem.DAL.Repository.Classes
 
         public async Task<Chat?> GetByIdAsync(int chatId)
         {
-           return await _context.Chats.Include(c => c.Messages).FirstOrDefaultAsync(c => c.Id == chatId);
+           return await _context.Chats.FirstOrDefaultAsync(c => c.Id == chatId);
         }
 
         public async Task<List<ChatQueryModel>> GetByPatientIdAsync(
@@ -75,7 +74,6 @@ namespace ChatSystem.DAL.Repository.Classes
                             m.ChatId == c.Id &&
                             m.SenderId != userId &&
                             !m.IsRead)
-                        .Take(10)
                         .Count()
                 })
                 .ToListAsync();
