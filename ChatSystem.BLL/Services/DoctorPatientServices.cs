@@ -194,6 +194,9 @@ namespace ChatSystem.BLL.Services
             if (doctor == null)
                 return (false, "Doctor does not exist.");
 
+            if (doctor.ApprovalStatus != DoctorApprovalStatus.Approved)
+                return (false, "Doctor is not available.");
+
             var patient = await _patientRepository.GetById(patientId);
 
             if (patient == null)

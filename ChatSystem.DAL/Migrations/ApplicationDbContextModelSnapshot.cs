@@ -247,6 +247,9 @@ namespace ChatSystem.DAL.Migrations
                     b.Property<int>("ActivePatientsCount")
                         .HasColumnType("int");
 
+                    b.Property<int>("ApprovalStatus")
+                        .HasColumnType("int");
+
                     b.Property<string>("Certificate")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -258,6 +261,17 @@ namespace ChatSystem.DAL.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(20);
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReviewedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("Specialization")
                         .IsRequired()

@@ -1,4 +1,6 @@
 ﻿using ChatSystem.BLL.Interfaces;
+using ChatSystem.BLL.Services;
+using ChatSystem.DAL.Models;
 using ChatSystem.DTO.DtoRequests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -31,6 +33,42 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             }
 
             return PhysicalFile(response.Data!.FilePath, response.Data.ContentType, response.Data.DownloadName);
+        }
+        [HttpGet("doctors")]
+        public async Task<IActionResult> GetDoctors([FromQuery] DoctorApprovalStatus status = DoctorApprovalStatus.Pending)
+        {
+            var response = await _adminService.GetDoctorsByStatusAsync(status, Request);
+            return Ok(response);
+        }
+        [HttpPost("doctors/{doctorId}/approve")]
+        public async Task<IActionResult> ApproveDoctor([FromRoute] int doctorId)
+        {
+            var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(adminUserId))
+            {
+                return Unauthorized();
+            }
+            var response = await _adminService.ApproveDoctorAsync(doctorId, adminUserId);
+            if (!response.Success)
+            {
+                return response.Message == AdminService.DoctorNotFoundMessage ? NotFound(response) : BadRequest(response);
+            }
+            return Ok(response);
+        }
+        [HttpPost("doctors/{doctorId}/reject")]
+        public async Task<IActionResult> RejectDoctor([FromRoute] int doctorId, [FromBody] RejectDoctorRequest request)
+        {
+            var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(adminUserId))
+            {
+                return Unauthorized();
+            }
+            var response = await _adminService.RejectDoctorAsync(doctorId, adminUserId, request.Reason);
+            if (!response.Success)
+            {
+                return response.Message == AdminService.DoctorNotFoundMessage ? NotFound(response) : BadRequest(response);
+            }
+            return Ok(response);
         }
         [HttpGet("profile")]
         public async Task<IActionResult> GetAdminProfile()

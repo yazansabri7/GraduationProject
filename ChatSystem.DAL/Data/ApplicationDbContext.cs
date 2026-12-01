@@ -92,6 +92,14 @@ namespace ChatSystem.DAL.Data
                 .Property(d => d.MaxPatients)
                 .HasDefaultValue(20);
 
+            builder.Entity<Doctor>()
+                .Property(d => d.ReviewedByUserId)
+                .HasMaxLength(450);
+
+            builder.Entity<Doctor>()
+                .Property(d => d.RejectionReason)
+                .HasMaxLength(500);
+
             builder.Entity<Chat>()
                 .HasOne(c => c.DoctorPatient)
                 .WithOne()

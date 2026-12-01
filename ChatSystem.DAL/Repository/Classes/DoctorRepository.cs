@@ -36,8 +36,24 @@ namespace ChatSystem.DAL.Repository.Classes
         {
             return await _context.Doctors.AsNoTracking().
                 Include(d => d.User).
-                Where(d => d.IsAvailable).ToListAsync()
+                Where(d => d.IsAvailable && d.ApprovalStatus == DoctorApprovalStatus.Approved).ToListAsync()
                 ;
+        }
+
+        public async Task<Doctor?> GetByUserIdAsync(string userId)
+        {
+            return await _context.Doctors.FirstOrDefaultAsync(d => d.UserId == userId);
+        }
+
+        public async Task<List<Doctor>> GetByApprovalStatusAsync(DoctorApprovalStatus status)
+        {
+            return await _context.Doctors
+                .AsNoTracking()
+                .Include(d => d.User)
+                .Where(d => d.ApprovalStatus == status)
+                .OrderByDescending(d => d.User.CreatedAt)
+                .ThenByDescending(d => d.Id)
+                .ToListAsync();
         }
 
         public async Task<int?> getDoctorIdByUserId(string userId)

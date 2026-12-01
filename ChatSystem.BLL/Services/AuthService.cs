@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
@@ -28,6 +29,8 @@ namespace ChatSystem.BLL.Services
         private readonly IPatientRepository _patientRepository;
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly IFileService _fileService;
+        private readonly INotificationService _notificationService;
+        private readonly ILogger<AuthService> _logger;
 
         private const int ResetCodeExpirationMinutes = 10;
         private const int ResetCodeResendSeconds = 60;
@@ -41,8 +44,12 @@ namespace ChatSystem.BLL.Services
             ,IEmailSender emailSender
             ,IPatientRepository patientRepository
             ,SignInManager<ApplicationUser> signInManager
-            ,IFileService fileService)
+            ,IFileService fileService
+            ,INotificationService notificationService
+            ,ILogger<AuthService> logger)
         {
+            _notificationService = notificationService;
+            _logger = logger;
             _jwtService = jwtService;
             _userManager = userManager;
             _doctorRepository = doctorRepository;
@@ -100,6 +107,15 @@ namespace ChatSystem.BLL.Services
                         Errors = new List<string>() {result.ToString() }
                     };
                 }
+                var approvalError = await GetDoctorApprovalErrorAsync(user);
+                if (approvalError is not null)
+                {
+                    return new LoginResponse
+                    {
+                        Success = false,
+                        Message = approvalError
+                    };
+                }
                 var token = await _jwtService.GenerateTokenAsync(user);
                 var refreshToken = _jwtService.GenerateRefreshToken();
                 user.RefreshToken = refreshToken;
@@ -153,6 +169,7 @@ namespace ChatSystem.BLL.Services
                 };
             }
             string? certificateFileName = null;
+            Doctor? doctor = null;
             var user=new ApplicationUser()
             {
                 UserName = registerDto.UserName,
@@ -187,11 +204,12 @@ namespace ChatSystem.BLL.Services
 
 
                 certificateFileName = await _fileService.SaveCertificateAsync(registerDto.CertificateFile!);
-                var doctor = new Doctor
+                doctor = new Doctor
                 {
                     UserId = user.Id,
                     Specialization = registerDto.Specialization,
-                    Certificate = certificateFileName
+                    Certificate = certificateFileName,
+                    ApprovalStatus = DoctorApprovalStatus.Pending
                 };
                 await _doctorRepository.Create(doctor);
 
@@ -211,10 +229,15 @@ namespace ChatSystem.BLL.Services
                     Errors = new List<string> { ex.Message }
                 };
             }
+            await NotifyAdminsAsync(
+                user.Id,
+                "New doctor registration",
+                $"Dr. {user.FullName} ({doctor.Specialization}) is waiting for approval.",
+                doctor.Id);
             return new RegisterResponse
             {
                 Success = true,
-                Message = "Doctor registered successfully"
+                Message = "Doctor registered successfully. Your account will be activated after an admin reviews your certificate."
             };
 
         }
@@ -421,7 +444,10 @@ namespace ChatSystem.BLL.Services
             user.ResetPasswordAttempts = 0;
             user.ResetCodesSentInWindow = 0;
             user.ResetCodeWindowStart = null;
+            user.RefreshToken = null;
+            user.RefreshTokenExpiration = null;
             await _userManager.UpdateAsync(user);
+            await _userManager.UpdateSecurityStampAsync(user);
             await _emailSender.SendEmailAsync(user.Email, "Password Reset Successful", $"<p>Your password has been reset successfully</p>");
             return new ResetPasswordResponse
             {
@@ -561,6 +587,163 @@ namespace ChatSystem.BLL.Services
                 Message = "Profile picture deleted successfully"
             };
         }
+        // Doctors can only log in when an admin approved them (null = allowed)
+        private async Task<string?> GetDoctorApprovalErrorAsync(ApplicationUser user)
+        {
+            if (!await _userManager.IsInRoleAsync(user, "Doctor"))
+            {
+                return null;
+            }
+            var doctor = await _doctorRepository.GetByUserIdAsync(user.Id);
+            if (doctor is null)
+            {
+                return null;
+            }
+            return doctor.ApprovalStatus switch
+            {
+                DoctorApprovalStatus.Pending => "Your account is pending admin approval.",
+                DoctorApprovalStatus.Rejected => $"Your registration was rejected: {doctor.RejectionReason}. You can upload a new certificate.",
+                _ => null
+            };
+        }
+
+        // Persisted + real-time notification for every admin (never fails the caller)
+        private async Task NotifyAdminsAsync(string actorUserId, string title, string message, int doctorId)
+        {
+            try
+            {
+                var admins = await _userManager.GetUsersInRoleAsync("Admin");
+                foreach (var admin in admins)
+                {
+                    await _notificationService.CreateAsync(new CreateNotificationRequest
+                    {
+                        UserId = admin.Id,
+                        ActorUserId = actorUserId,
+                        Type = NotificationType.DoctorRegistered,
+                        Title = title,
+                        Message = message,
+                        ReferenceId = doctorId
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to notify admins about doctor {DoctorId}", doctorId);
+            }
+        }
+
+        public async Task<RegisterResponse> ResubmitDoctorCertificateAsync(ResubmitDoctorCertificateRequest request)
+        {
+            var certificateError = _fileService.ValidateCertificate(request.CertificateFile);
+            if (certificateError is not null)
+            {
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = certificateError
+                };
+            }
+            var user = await _userManager.FindByEmailAsync(request.Email);
+            if (user is null)
+            {
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = "Invalid email or password"
+                };
+            }
+            if (await _userManager.IsLockedOutAsync(user))
+            {
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = "Account is locked out , please try again later"
+                };
+            }
+            var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+            if (result.IsNotAllowed)
+            {
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = "Email is not confirmed , please confirm your email"
+                };
+            }
+            if (!result.Succeeded)
+            {
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = "Invalid email or password"
+                };
+            }
+            var doctor = await _doctorRepository.GetByUserIdAsync(user.Id);
+            if (doctor is null || doctor.ApprovalStatus != DoctorApprovalStatus.Rejected)
+            {
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = "Only a rejected doctor registration can be resubmitted."
+                };
+            }
+            var oldCertificate = doctor.Certificate;
+            var newCertificate = await _fileService.SaveCertificateAsync(request.CertificateFile!);
+            try
+            {
+                doctor.Certificate = newCertificate;
+                doctor.ApprovalStatus = DoctorApprovalStatus.Pending;
+                doctor.ReviewedAt = null;
+                doctor.ReviewedByUserId = null;
+                doctor.RejectionReason = null;
+                await _doctorRepository.Update(doctor);
+            }
+            catch (Exception ex)
+            {
+                _fileService.DeleteCertificate(newCertificate);
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = "Failed to resubmit the certificate",
+                    Errors = new List<string> { ex.Message }
+                };
+            }
+            // The old file is no longer needed (old values such as "MBBS" are not files, so nothing is deleted)
+            _fileService.DeleteCertificate(oldCertificate);
+            await NotifyAdminsAsync(
+                user.Id,
+                "Doctor resubmitted a certificate",
+                $"Dr. {user.FullName} uploaded a new certificate and is waiting for approval.",
+                doctor.Id);
+            return new RegisterResponse
+            {
+                Success = true,
+                Message = "Certificate uploaded. Your account will be activated after an admin reviews it."
+            };
+        }
+
+        public async Task<ApiResponce<bool>> LogoutAsync(string userId)
+        {
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                return new ApiResponce<bool>
+                {
+                    Success = false,
+                    Data = false,
+                    Message = "User not found"
+                };
+            }
+            user.RefreshToken = null;
+            user.RefreshTokenExpiration = null;
+            await _userManager.UpdateAsync(user);
+            return new ApiResponce<bool>
+            {
+                Success = true,
+                Data = true,
+                Message = "Logged out successfully"
+            };
+        }
+
         public async Task<LoginResponse> RefreshTokenAsync(TokenApiRequest request)
         {
             var Token = request.Token;
@@ -588,6 +771,15 @@ namespace ChatSystem.BLL.Services
                     Message = "User not found"
                 };
 
+            }
+            var approvalError = await GetDoctorApprovalErrorAsync(user);
+            if (approvalError is not null)
+            {
+                return new LoginResponse
+                {
+                    Success = false,
+                    Message = approvalError
+                };
             }
             var newToken = await _jwtService.GenerateTokenAsync(user);
             var newRefreshToken = _jwtService.GenerateRefreshToken();
