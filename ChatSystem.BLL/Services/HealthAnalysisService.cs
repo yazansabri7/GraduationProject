@@ -1,6 +1,7 @@
 using ChatSystem.BLL.Interfaces;
 using ChatSystem.DAL.Models;
 using ChatSystem.DAL.Repository.Interfaces;
+using ChatSystem.DAL.Utils;
 using ChatSystem.DAL.Transaction.Interface;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
@@ -320,7 +321,7 @@ namespace ChatSystem.BLL.Services
             {
                 patient = new
                 {
-                    age = patient.Age,
+                    age = AgeCalculator.FromDateOfBirth(patient.User?.DateOfBirth, patient.Age),
                     gender = patient.User?.Gender.ToString(),
                     heightCm = Math.Round(heightCm, 1),
                     weightKg = Math.Round(patient.Weight, 1),

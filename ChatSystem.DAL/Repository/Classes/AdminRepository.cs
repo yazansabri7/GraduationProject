@@ -2,6 +2,7 @@
 using ChatSystem.DAL.Models;
 using ChatSystem.DAL.QueryModels;
 using ChatSystem.DAL.Repository.Interfaces;
+using ChatSystem.DAL.Utils;
 using Microsoft.EntityFrameworkCore;
 
 namespace ChatSystem.DAL.Repository.Classes
@@ -126,7 +127,8 @@ namespace ChatSystem.DAL.Repository.Classes
                     IsDeleted = u.IsDeleted,
                     DeleteReason = u.DeleteReason,
                     City = u.City,
-                    Gender = u.Gender
+                    Gender = u.Gender,
+                    DateOfBirth = u.DateOfBirth
                 })
                 .FirstOrDefaultAsync();
 
@@ -154,7 +156,7 @@ namespace ChatSystem.DAL.Repository.Classes
             if (patient != null)
             {
                 details.PatientId = patient.Id;
-                details.Age = patient.Age;
+                details.Age = AgeCalculator.FromDateOfBirth(details.DateOfBirth, patient.Age);
                 details.Height = patient.Height;
                 details.Weight = patient.Weight;
                 details.ActiveDoctors = await _context.DoctorPatients
