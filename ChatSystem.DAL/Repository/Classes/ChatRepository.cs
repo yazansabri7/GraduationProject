@@ -25,24 +25,57 @@ namespace ChatSystem.DAL.Repository.Classes
 
         public async Task<List<ChatQueryModel>> GetByDoctorIdAsync(int doctorId, string userId)
         {
-            return await _context.Chats
+            var chats = await _context.Chats
         .AsNoTracking()
         .Where(c => c.DoctorId == doctorId)
-        .Select(C => new ChatQueryModel
+        .Select(C => new
         {
-            Id = C.Id,
-            DoctorId = C.DoctorId,
-            PatientId = C.PatientId,
+            C.Id,
+            C.DoctorId,
+            C.PatientId,
             FullName = C.DoctorPatient.Patient.User.FullName,
-            CreatedAt = C.CreatedAt,
+            C.CreatedAt,
             UnreadMessagesCount = _context.Messages
                 .Where(m =>
                     m.ChatId == C.Id &&
                     m.SenderId != userId &&
                     !m.IsRead)
-                .Count()
-        }   )
+                .Count(),
+            Last = _context.Messages
+                .Where(m => m.ChatId == C.Id)
+                .OrderByDescending(m => m.CreatedAt)
+                .ThenByDescending(m => m.Id)
+                .Select(m => new { m.Content, m.SenderId, m.CreatedAt })
+                .FirstOrDefault()
+        })
+        .OrderByDescending(C => C.Last != null ? C.Last.CreatedAt : C.CreatedAt)
+        .ThenByDescending(C => C.Id)
         .ToListAsync();
+
+            return chats.Select(C => ToQueryModel(
+                C.Id, C.DoctorId, C.PatientId, C.FullName, C.CreatedAt,
+                C.UnreadMessagesCount, C.Last?.Content, C.Last?.SenderId, C.Last?.CreatedAt)).ToList();
+        }
+
+        private static ChatQueryModel ToQueryModel(
+            int id, int doctorId, int patientId, string fullName, DateTime createdAt,
+            int unreadMessagesCount, string? lastContent, string? lastSenderId, DateTime? lastAt)
+        {
+            return new ChatQueryModel
+            {
+                Id = id,
+                DoctorId = doctorId,
+                PatientId = patientId,
+                FullName = fullName,
+                CreatedAt = createdAt,
+                UnreadMessagesCount = unreadMessagesCount,
+                LastMessage = lastContent != null && lastContent.Length > 100
+                    ? lastContent[..100]
+                    : lastContent,
+                LastMessageSenderId = lastSenderId,
+                LastMessageAt = lastAt,
+                LastActivityAt = lastAt ?? createdAt
+            };
         }
 
         public async Task<Chat?> GetByDoctorPatientAsync(int doctorId, int patientId)
@@ -58,25 +91,36 @@ namespace ChatSystem.DAL.Repository.Classes
         public async Task<List<ChatQueryModel>> GetByPatientIdAsync(
         int patientId, string userId)
         {
-            return await _context.Chats
+            var chats = await _context.Chats
                 .AsNoTracking()
                 .Where(c => c.PatientId == patientId)
-                .Select(c => new ChatQueryModel
+                .Select(c => new
                 {
-                    Id = c.Id,
-                    DoctorId = c.DoctorId,
-                    PatientId = c.PatientId,
+                    c.Id,
+                    c.DoctorId,
+                    c.PatientId,
                     FullName = c.DoctorPatient.Doctor.User.FullName,
-                    CreatedAt = c.CreatedAt,
-
+                    c.CreatedAt,
                     UnreadMessagesCount = _context.Messages
                         .Where(m =>
                             m.ChatId == c.Id &&
                             m.SenderId != userId &&
                             !m.IsRead)
-                        .Count()
+                        .Count(),
+                    Last = _context.Messages
+                        .Where(m => m.ChatId == c.Id)
+                        .OrderByDescending(m => m.CreatedAt)
+                        .ThenByDescending(m => m.Id)
+                        .Select(m => new { m.Content, m.SenderId, m.CreatedAt })
+                        .FirstOrDefault()
                 })
+                .OrderByDescending(c => c.Last != null ? c.Last.CreatedAt : c.CreatedAt)
+                .ThenByDescending(c => c.Id)
                 .ToListAsync();
+
+            return chats.Select(c => ToQueryModel(
+                c.Id, c.DoctorId, c.PatientId, c.FullName, c.CreatedAt,
+                c.UnreadMessagesCount, c.Last?.Content, c.Last?.SenderId, c.Last?.CreatedAt)).ToList();
         }
     }
 }

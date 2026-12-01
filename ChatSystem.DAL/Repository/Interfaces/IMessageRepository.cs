@@ -12,6 +12,7 @@ namespace ChatSystem.DAL.Repository.Interfaces
         Task<List<Message>?> MarkMessagesAsReadAsync(int chatId,string userId);
         Task<bool?>isReading(int messageId);
         Task<int> GetUnreadMessagesCountAsync(string userId);
+        Task<int> GetUnreadMessagesCountByChatAsync(int chatId, string userId);
 
 
 

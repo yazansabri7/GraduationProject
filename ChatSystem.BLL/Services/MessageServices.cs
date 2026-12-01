@@ -305,6 +305,11 @@ namespace ChatSystem.BLL.Services
             }
         }
 
+        public async Task<int> GetUnreadMessagesCountByChatAsync(int chatId, string userId)
+        {
+            return await _messageRepository.GetUnreadMessagesCountByChatAsync(chatId, userId);
+        }
+
         public async Task<bool> MarkMessagesAsReadAsync(int chatId, string userId)
         {
             var messages = await _messageRepository

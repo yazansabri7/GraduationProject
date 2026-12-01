@@ -127,6 +127,24 @@ namespace ChatSystem.PL.Hubs
                     .SendAsync("UpdateUnreadCount", unreadCountResult.Data);
             }
 
+            // Tell both sides to move this chat to the top of their list
+            var lastMessage = result.Data!.Content.Length > NotificationPreviewLength
+                ? result.Data.Content[..NotificationPreviewLength]
+                : result.Data.Content;
+
+            foreach (var chatUserId in new[] { userId, receiverUserId })
+            {
+                await _hubContext.Clients.User(chatUserId).SendAsync("ChatUpdated", new
+                {
+                    ChatId = chatId,
+                    LastMessage = lastMessage,
+                    LastMessageSenderId = userId,
+                    LastMessageAt = result.Data.CreatedAt,
+                    UnreadMessagesCount = await _messageServices
+                        .GetUnreadMessagesCountByChatAsync(chatId, chatUserId)
+                });
+            }
+
             // Persisted notification (one unread notification per chat)
             var sender = await _userManager.FindByIdAsync(userId);
             var content = result.Data!.Content;

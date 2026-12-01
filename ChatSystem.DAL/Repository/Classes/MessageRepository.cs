@@ -58,6 +58,12 @@ namespace ChatSystem.DAL.Repository.Classes
                 );
         }
 
+        public async Task<int> GetUnreadMessagesCountByChatAsync(int chatId, string userId)
+        {
+            return await _context.Messages
+                .CountAsync(m => m.ChatId == chatId && m.SenderId != userId && !m.IsRead);
+        }
+
         public async Task<bool?> isReading(int messageId)
         {
             var status= await _context.Messages.FindAsync(messageId);
