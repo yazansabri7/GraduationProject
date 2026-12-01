@@ -41,6 +41,16 @@ namespace ChatSystem.DAL.Repository.Classes
                .ToListAsync();
         }
 
+        public async Task<List<string>> GetDoctorUserIdsForPatientAsync(int patientId)
+        {
+            return await _context.DoctorPatients
+                .AsNoTracking()
+                .Where(dp => dp.PatientId == patientId)
+                .Select(dp => dp.Doctor.UserId)
+                .Distinct()
+                .ToListAsync();
+        }
+
         public async Task<bool> IsDoctorAssignedToPatientAsync(string doctorUserId, int patientId)
         {
             var doctor = await _context.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.UserId == doctorUserId);

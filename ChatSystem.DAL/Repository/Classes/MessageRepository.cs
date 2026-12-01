@@ -22,7 +22,7 @@ namespace ChatSystem.DAL.Repository.Classes
 
         public async Task<int> GetUnreadMessagesCountAsync(string userId)
         {
-            return await _context.Messages.Take(10)
+            return await _context.Messages
                 .CountAsync(m =>
                     !m.IsRead &&
                     m.SenderId != userId &&

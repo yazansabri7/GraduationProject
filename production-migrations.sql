@@ -706,3 +706,217 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261118224830_AddDoctorPatientCapacity'
+)
+BEGIN
+    ALTER TABLE [Medications] DROP CONSTRAINT [FK_Medications_Users_CreatedBy];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261118224830_AddDoctorPatientCapacity'
+)
+BEGIN
+    ALTER TABLE [Doctors] ADD [ActivePatientsCount] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261118224830_AddDoctorPatientCapacity'
+)
+BEGIN
+    ALTER TABLE [Doctors] ADD [MaxPatients] int NOT NULL DEFAULT 20;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261118224830_AddDoctorPatientCapacity'
+)
+BEGIN
+    ALTER TABLE [Medications] ADD CONSTRAINT [FK_Medications_Users_CreatedBy] FOREIGN KEY ([CreatedBy]) REFERENCES [Users] ([Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261118224830_AddDoctorPatientCapacity'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261118224830_AddDoctorPatientCapacity', N'10.0.10');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261119104548_AddNotificationsTable'
+)
+BEGIN
+    CREATE TABLE [Notifications] (
+        [Id] int NOT NULL IDENTITY,
+        [UserId] nvarchar(450) NOT NULL,
+        [Type] int NOT NULL,
+        [ActorUserId] nvarchar(450) NULL,
+        [Title] nvarchar(150) NOT NULL,
+        [Message] nvarchar(500) NOT NULL,
+        [ReferenceId] int NULL,
+        [IsRead] bit NOT NULL,
+        [CreatedAt] datetime2 NOT NULL,
+        CONSTRAINT [PK_Notifications] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_Notifications_Users_ActorUserId] FOREIGN KEY ([ActorUserId]) REFERENCES [Users] ([Id]),
+        CONSTRAINT [FK_Notifications_Users_UserId] FOREIGN KEY ([UserId]) REFERENCES [Users] ([Id])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261119104548_AddNotificationsTable'
+)
+BEGIN
+    CREATE INDEX [IX_Notifications_ActorUserId] ON [Notifications] ([ActorUserId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261119104548_AddNotificationsTable'
+)
+BEGIN
+    CREATE INDEX [IX_Notifications_UserId_CreatedAt_Id] ON [Notifications] ([UserId], [CreatedAt] DESC, [Id] DESC);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261119104548_AddNotificationsTable'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261119104548_AddNotificationsTable', N'10.0.10');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261121094133_refreshToken'
+)
+BEGIN
+    ALTER TABLE [Users] ADD [RefreshToken] nvarchar(max) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261121094133_refreshToken'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261121094133_refreshToken', N'10.0.10');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261121094250_RefreshTokenExpiration'
+)
+BEGIN
+    ALTER TABLE [Users] ADD [RefreshTokenExpiration] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261121094250_RefreshTokenExpiration'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261121094250_RefreshTokenExpiration', N'10.0.10');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130232418_AddAiHealthAnalysis'
+)
+BEGIN
+    DROP INDEX [IX_Alerts_PatientId] ON [Alerts];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130232418_AddAiHealthAnalysis'
+)
+BEGIN
+    ALTER TABLE [Alerts] ADD [DetailsJson] nvarchar(max) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130232418_AddAiHealthAnalysis'
+)
+BEGIN
+    ALTER TABLE [Alerts] ADD [InputHash] nvarchar(64) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130232418_AddAiHealthAnalysis'
+)
+BEGIN
+    ALTER TABLE [Alerts] ADD [ModelName] nvarchar(100) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130232418_AddAiHealthAnalysis'
+)
+BEGIN
+    ALTER TABLE [Alerts] ADD [ReadingsAnalyzed] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130232418_AddAiHealthAnalysis'
+)
+BEGIN
+    ALTER TABLE [Alerts] ADD [RequestedByUserId] nvarchar(450) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130232418_AddAiHealthAnalysis'
+)
+BEGIN
+    ALTER TABLE [Alerts] ADD [Status] nvarchar(50) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130232418_AddAiHealthAnalysis'
+)
+BEGIN
+    CREATE INDEX [IX_Alerts_PatientId_CreatedAt] ON [Alerts] ([PatientId], [CreatedAt]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130232418_AddAiHealthAnalysis'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130232418_AddAiHealthAnalysis', N'10.0.10');
+END;
+
+COMMIT;
+GO
+
