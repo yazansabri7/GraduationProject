@@ -12,6 +12,17 @@ namespace ChatSystem.BLL.Interfaces
         Task<ApiResponce<NotificationResponce>> CreateAsync(
             CreateNotificationRequest request);
 
+        // Update the receiver's unread notification for the same reference
+        // (no new notification, no SignalR); create one if none exists
+        Task<ApiResponce<NotificationResponce>> CreateOrUpdateUnreadAsync(
+            CreateNotificationRequest request);
+
+        // Mark notifications of a type/reference as read for the user
+        Task MarkAsReadByReferenceAsync(
+            string userId,
+            NotificationType type,
+            int referenceId);
+
         // Add notification to DbContext without SaveChanges
         Task<Notification> PrepareAsync(
             CreateNotificationRequest request);

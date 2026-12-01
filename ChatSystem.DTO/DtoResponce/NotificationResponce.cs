@@ -11,6 +11,10 @@ namespace ChatSystem.DTO.DtoResponce
 
         public string? ActorUserId { get; set; }
 
+        public string? ActorName { get; set; }
+
+        public string? ActorProfilePicture { get; set; }
+
         public NotificationType Type { get; set; }
 
         public string Title { get; set; } = null!;

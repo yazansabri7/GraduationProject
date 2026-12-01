@@ -15,14 +15,20 @@ namespace ChatSystem.BLL.Services
         private readonly IMedicationRepository _medicationRepository;
         private readonly IPatientRepository _patientRepository;
         private readonly IDoctorPatientRepository _doctorPatientRepository;
+        private readonly INotificationService _notificationService;
+        private readonly IUserRepository _userRepository;
 
         public MedicationService(IMedicationRepository medicationRepository 
             , IPatientRepository patientRepository
-            , IDoctorPatientRepository doctorPatientRepository)
+            , IDoctorPatientRepository doctorPatientRepository
+            , INotificationService notificationService
+            , IUserRepository userRepository)
         {
             _medicationRepository = medicationRepository;
             _patientRepository = patientRepository;
             _doctorPatientRepository = doctorPatientRepository;
+            _notificationService = notificationService;
+            _userRepository = userRepository;
         }
         
         public async Task<ApiResponce<List<MedicationResponse>>> GetMedicationsByPatientIdAsync(string userId)
@@ -70,6 +76,19 @@ namespace ChatSystem.BLL.Services
             
             var medication = request.Adapt<Medication>();
             await _medicationRepository.Create(medication);
+
+            // Notify the patient (CreateAsync never throws, so the request still succeeds)
+            var doctorName = await _userRepository.GetFullNameByIdAsync(doctorUserId);
+            await _notificationService.CreateAsync(new CreateNotificationRequest
+            {
+                UserId = patient.UserId,
+                ActorUserId = doctorUserId,
+                Type = NotificationType.MedicationAdded,
+                Title = "New medication added",
+                Message = $"Dr. {doctorName} added {medication.Name} to your medications.",
+                ReferenceId = medication.Id
+            });
+
             return new ApiResponce<bool>
             {
                 Success = true,

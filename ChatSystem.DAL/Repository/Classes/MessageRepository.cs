@@ -15,9 +15,36 @@ namespace ChatSystem.DAL.Repository.Classes
         _context = context;
         }
 
-        public async Task<List<Message>> getByChatId(int chatId)
+        public async Task<List<Message>> getByChatId(int chatId, int? before = null, int take = 50)
         {
-            return await _context.Messages.Where(c=>c.ChatId == chatId).ToListAsync();
+            var query = _context.Messages.Where(c=>c.ChatId == chatId);
+
+            if (before.HasValue)
+            {
+                var cursor = await _context.Messages
+                    .AsNoTracking()
+                    .Where(m => m.ChatId == chatId && m.Id == before.Value)
+                    .Select(m => new { m.CreatedAt, m.Id })
+                    .FirstOrDefaultAsync();
+
+                if (cursor == null)
+                {
+                    return new List<Message>();
+                }
+
+                query = query.Where(m =>
+                    m.CreatedAt < cursor.CreatedAt ||
+                    (m.CreatedAt == cursor.CreatedAt && m.Id < cursor.Id));
+            }
+
+            // Latest messages first to apply Take, then return them in ascending order
+            var messages = await query
+                .OrderByDescending(m => m.CreatedAt)
+                .ThenByDescending(m => m.Id)
+                .Take(take)
+                .ToListAsync();
+
+            return messages.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).ToList();
         }
 
         public async Task<int> GetUnreadMessagesCountAsync(string userId)
@@ -29,6 +56,12 @@ namespace ChatSystem.DAL.Repository.Classes
                     (m.Chat.DoctorPatient.Doctor.UserId == userId ||
                      m.Chat.DoctorPatient.Patient.UserId == userId)
                 );
+        }
+
+        public async Task<int> GetUnreadMessagesCountByChatAsync(int chatId, string userId)
+        {
+            return await _context.Messages
+                .CountAsync(m => m.ChatId == chatId && m.SenderId != userId && !m.IsRead);
         }
 
         public async Task<bool?> isReading(int messageId)

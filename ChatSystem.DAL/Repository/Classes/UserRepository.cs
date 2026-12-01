@@ -15,6 +15,13 @@ namespace ChatSystem.DAL.Repository.Classes
         {
             _context = context;
         }
+       public async Task<string?> GetFullNameByIdAsync(string userId)
+        {
+            return await _context.Users
+                .Where(u => u.Id == userId)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync();
+        }
        public async Task<string> GetPasswordByEmailAsync(string Email)
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == Email);

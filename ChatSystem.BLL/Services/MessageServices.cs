@@ -38,6 +38,27 @@ namespace ChatSystem.BLL.Services
         }
 
 
+        private const int MaxMessageLength = 2000;
+
+        // Trim the content and return an error message when it is invalid
+        private static string? ValidateContent(MessageRequest request)
+        {
+            var content = request?.Content?.Trim();
+
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                return "Message cannot be empty";
+            }
+
+            if (content.Length > MaxMessageLength)
+            {
+                return "Message is too long (max 2000 characters)";
+            }
+
+            request!.Content = content;
+            return null;
+        }
+
         public async Task<ApiResponce<MessageResponce>> CreateAsyncForDoctor(
     int chatId,
     int doctorId,
@@ -61,6 +82,16 @@ namespace ChatSystem.BLL.Services
                 {
                     Success = false,
                     Message = "You are not allowed to send messages in this chat."
+                };
+            }
+
+            var contentError = ValidateContent(request);
+            if (contentError != null)
+            {
+                return new ApiResponce<MessageResponce>
+                {
+                    Success = false,
+                    Message = contentError
                 };
             }
 
@@ -124,6 +155,16 @@ namespace ChatSystem.BLL.Services
                 };
             }
 
+            var contentError = ValidateContent(request);
+            if (contentError != null)
+            {
+                return new ApiResponce<MessageResponce>
+                {
+                    Success = false,
+                    Message = contentError
+                };
+            }
+
             var message = new Message
             {
                 ChatId = chatId,
@@ -144,7 +185,9 @@ namespace ChatSystem.BLL.Services
         public async Task<ApiResponce<List<MessageResponce>>> GetByChatIdForDoctorAsync(
      int chatId,
      int doctorId,
-     string userId)
+     string userId,
+     int? before = null,
+     int take = 50)
         {
             var chat = await _chatRepository.GetByIdAsync(chatId);
 
@@ -166,11 +209,20 @@ namespace ChatSystem.BLL.Services
                 };
             }
 
-            // Mark patient's messages as read
-            await _messageRepository.MarkMessagesAsReadAsync(chatId, userId);
+            if (take < 1 || take > 100)
+            {
+                return new ApiResponce<List<MessageResponce>>
+                {
+                    Success = false,
+                    Message = "Take must be between 1 and 100."
+                };
+            }
 
-            // Get all messages
-            var messages = await _messageRepository.getByChatId(chatId);
+            // Mark patient's messages as read
+            await MarkMessagesAsReadAsync(chatId, userId);
+
+            // Get the latest messages (optionally before a message id)
+            var messages = await _messageRepository.getByChatId(chatId, before, take);
 
             return new ApiResponce<List<MessageResponce>>
             {
@@ -183,7 +235,9 @@ namespace ChatSystem.BLL.Services
         public async Task<ApiResponce<List<MessageResponce>>> GetByChatIdForPatientAsync(
      int chatId,
      int patientId,
-     string userId)
+     string userId,
+     int? before = null,
+     int take = 50)
         {
             var chat = await _chatRepository.GetByIdAsync(chatId);
 
@@ -205,11 +259,20 @@ namespace ChatSystem.BLL.Services
                 };
             }
 
-            // Mark doctor's messages as read
-            await _messageRepository.MarkMessagesAsReadAsync(chatId, userId);
+            if (take < 1 || take > 100)
+            {
+                return new ApiResponce<List<MessageResponce>>
+                {
+                    Success = false,
+                    Message = "Take must be between 1 and 100."
+                };
+            }
 
-            // Get all messages
-            var messages = await _messageRepository.getByChatId(chatId);
+            // Mark doctor's messages as read
+            await MarkMessagesAsReadAsync(chatId, userId);
+
+            // Get the latest messages (optionally before a message id)
+            var messages = await _messageRepository.getByChatId(chatId, before, take);
 
             return new ApiResponce<List<MessageResponce>>
             {
@@ -242,10 +305,19 @@ namespace ChatSystem.BLL.Services
             }
         }
 
+        public async Task<int> GetUnreadMessagesCountByChatAsync(int chatId, string userId)
+        {
+            return await _messageRepository.GetUnreadMessagesCountByChatAsync(chatId, userId);
+        }
+
         public async Task<bool> MarkMessagesAsReadAsync(int chatId, string userId)
         {
             var messages = await _messageRepository
         .MarkMessagesAsReadAsync(chatId, userId);
+
+            // The chat's new-message notifications are read as well
+            await _notificationService.MarkAsReadByReferenceAsync(
+                userId, NotificationType.NewMessage, chatId);
 
             return messages != null && messages.Any();
         }

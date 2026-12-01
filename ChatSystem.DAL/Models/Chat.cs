@@ -9,7 +9,7 @@ namespace ChatSystem.DAL.Models
         public int DoctorId { get; set; }
         public int PatientId { get; set; }
         public DoctorPatient DoctorPatient { get; set; }
-        public DateTime CreatedAt { get; set; }= DateTime.Now;
+        public DateTime CreatedAt { get; set; }= DateTime.UtcNow;
         public ICollection<Message> Messages { get; set; }
     }
 }

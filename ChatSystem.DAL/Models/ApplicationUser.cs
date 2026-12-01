@@ -17,7 +17,7 @@ namespace ChatSystem.DAL.Models
         public string FullName { get; set; }
         public string? ProfilePicture { get; set; }
         public string? City { get; set; }
-        public DateTime? CreatedAt { get; set; } = DateTime.Now; 
+        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow; 
         public DateTime?  DateOfBirth { get; set; }
         [JsonConverter(typeof(JsonStringEnumConverter))]
         public Gender Gender { get; set; }

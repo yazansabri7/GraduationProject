@@ -8,5 +8,6 @@ namespace ChatSystem.DAL.Repository.Interfaces
     public interface IUserRepository : IRepository<ApplicationUser>
     {
         Task<string> GetPasswordByEmailAsync(string Email);
+        Task<string?> GetFullNameByIdAsync(string userId);
     }
 }

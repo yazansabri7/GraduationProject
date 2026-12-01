@@ -30,6 +30,7 @@ namespace ChatSystem.DAL.Repository.Classes
         {
             var query = _context.Notifications
                 .AsNoTracking()
+                .Include(n => n.ActorUser)
                 .Where(n => n.UserId == userId);
 
             if (cursorCreatedAt.HasValue && cursorId.HasValue)
@@ -66,6 +67,50 @@ namespace ChatSystem.DAL.Repository.Classes
                     setters.SetProperty(n => n.IsRead, true));
 
             return affectedRows > 0;
+        }
+
+        // Refresh an existing unread notification instead of creating a new one
+        public async Task<bool> UpdateUnreadAsync(
+            string userId,
+            NotificationType type,
+            int? referenceId,
+            string message)
+        {
+            var now = DateTime.UtcNow;
+
+            var affectedRows = await _context.Notifications
+                .Where(n =>
+                    n.UserId == userId &&
+                    n.Type == type &&
+                    n.ReferenceId == referenceId &&
+                    !n.IsRead)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(n => n.Message, message)
+                    .SetProperty(n => n.CreatedAt, now));
+
+            return affectedRows > 0;
+        }
+
+        public async Task<int> MarkAsReadByReferenceAsync(
+            string userId,
+            NotificationType type,
+            int referenceId)
+        {
+            return await _context.Notifications
+                .Where(n =>
+                    n.UserId == userId &&
+                    n.Type == type &&
+                    n.ReferenceId == referenceId &&
+                    !n.IsRead)
+                .ExecuteUpdateAsync(setters =>
+                    setters.SetProperty(n => n.IsRead, true));
+        }
+
+        public async Task<ApplicationUser?> GetActorAsync(string userId)
+        {
+            return await _context.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Id == userId);
         }
 
         public async Task<int> MarkAllAsReadAsync(string userId)

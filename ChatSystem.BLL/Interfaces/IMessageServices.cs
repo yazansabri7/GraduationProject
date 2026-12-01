@@ -12,8 +12,8 @@ namespace ChatSystem.BLL.Interfaces
 
 
 
-       Task<ApiResponce<List<MessageResponce>>>  GetByChatIdForPatientAsync(int chatId,int patientId ,string userId);
-        Task<ApiResponce<List<MessageResponce>>> GetByChatIdForDoctorAsync(int chatId, int doctorId , string userId);
+       Task<ApiResponce<List<MessageResponce>>>  GetByChatIdForPatientAsync(int chatId,int patientId ,string userId, int? before = null, int take = 50);
+        Task<ApiResponce<List<MessageResponce>>> GetByChatIdForDoctorAsync(int chatId, int doctorId , string userId, int? before = null, int take = 50);
 
         Task<ApiResponce<MessageResponce>> CreateAsyncForDoctor(
     int chatId,
@@ -29,6 +29,7 @@ namespace ChatSystem.BLL.Interfaces
 
         public Task<bool> MarkMessagesAsReadAsync(int chatId,string userId);
         Task<ApiResponce<int>> GetUnreadMessagesCountAsync(string userId);
+        Task<int> GetUnreadMessagesCountByChatAsync(int chatId, string userId);
 
     }
 }
