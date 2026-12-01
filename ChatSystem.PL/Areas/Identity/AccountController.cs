@@ -28,6 +28,43 @@ namespace ChatSystem.PL.Areas.Identity
             }
             return Ok(result);
         }
+        [HttpPost("ResubmitDoctorCertificate")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> ResubmitDoctorCertificate([FromForm] ResubmitDoctorCertificateRequest request)
+        {
+            var result = await _authService.ResubmitDoctorCertificateAsync(request);
+            if (!result.Success)
+            {
+                return BadRequest(result);
+            }
+            return Ok(result);
+        }
+        [HttpPost("ResendConfirmationEmail")]
+        public async Task<IActionResult> ResendConfirmationEmail([FromBody] ResendConfirmationEmailRequest request)
+        {
+            var result = await _authService.ResendConfirmationEmailAsync(request, Request);
+            if (!result.Success)
+            {
+                return BadRequest(result);
+            }
+            return Ok(result);
+        }
+        [HttpPost("Logout")]
+        [Authorize]
+        public async Task<IActionResult> Logout()
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (userId == null)
+            {
+                return Unauthorized();
+            }
+            var result = await _authService.LogoutAsync(userId);
+            if (!result.Success)
+            {
+                return BadRequest(result);
+            }
+            return Ok(result);
+        }
         [HttpPost("Login")]
         public async Task<IActionResult> Login([FromBody] LoginRequest loginDto)
         {

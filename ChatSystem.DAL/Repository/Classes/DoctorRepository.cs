@@ -32,12 +32,39 @@ namespace ChatSystem.DAL.Repository.Classes
             return affectedRows == 1;
         }
 
+        // Never goes below 0
+        public async Task DecrementPatientCountAsync(int doctorId)
+        {
+            await _context.Doctors
+                .Where(d => d.Id == doctorId && d.ActivePatientsCount > 0)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(
+                        d => d.ActivePatientsCount,
+                        d => d.ActivePatientsCount - 1));
+        }
+
         public async Task<IEnumerable<Doctor>> GetAvailableDoctorsAsync()
         {
             return await _context.Doctors.AsNoTracking().
                 Include(d => d.User).
-                Where(d => d.IsAvailable).ToListAsync()
+                Where(d => d.IsAvailable && d.ApprovalStatus == DoctorApprovalStatus.Approved && !d.User.IsBlocked && !d.User.IsDeleted).ToListAsync()
                 ;
+        }
+
+        public async Task<Doctor?> GetByUserIdAsync(string userId)
+        {
+            return await _context.Doctors.FirstOrDefaultAsync(d => d.UserId == userId);
+        }
+
+        public async Task<List<Doctor>> GetByApprovalStatusAsync(DoctorApprovalStatus status)
+        {
+            return await _context.Doctors
+                .AsNoTracking()
+                .Include(d => d.User)
+                .Where(d => d.ApprovalStatus == status)
+                .OrderByDescending(d => d.User.CreatedAt)
+                .ThenByDescending(d => d.Id)
+                .ToListAsync();
         }
 
         public async Task<int?> getDoctorIdByUserId(string userId)

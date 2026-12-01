@@ -4,6 +4,12 @@ using System.Text;
 
 namespace ChatSystem.DAL.Models
 {
+    public enum DoctorApprovalStatus
+    {
+        Pending = 0,
+        Approved = 1,
+        Rejected = 2
+    }
     public class Doctor : Entity
     {
         public string Specialization { get; set; }
@@ -14,6 +20,10 @@ namespace ChatSystem.DAL.Models
         public bool IsAvailable { get; set; } = true;
         public int ActivePatientsCount { get; set; } = 0;
         public int MaxPatients { get; set; } = 20;
+        public DoctorApprovalStatus ApprovalStatus { get; set; } = DoctorApprovalStatus.Pending;
+        public DateTime? ReviewedAt { get; set; }
+        public string? ReviewedByUserId { get; set; }
+        public string? RejectionReason { get; set; }
 
     }
 }

@@ -21,5 +21,8 @@ namespace ChatSystem.BLL.Interfaces
         Task<ApiResponce<bool>> UploadProfilePictureAsync(IFormFile? file, string userId);
         Task<ApiResponce<bool>> DeleteProfilePictureAsync(string userId);
         Task<LoginResponse> RefreshTokenAsync(TokenApiRequest request);
+        Task<RegisterResponse> ResubmitDoctorCertificateAsync(ResubmitDoctorCertificateRequest request);
+        Task<ApiResponce<bool>> LogoutAsync(string userId);
+        Task<RegisterResponse> ResendConfirmationEmailAsync(ResendConfirmationEmailRequest request, HttpRequest httpRequest);
     }
 }

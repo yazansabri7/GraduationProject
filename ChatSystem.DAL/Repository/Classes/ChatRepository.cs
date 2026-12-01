@@ -34,6 +34,7 @@ namespace ChatSystem.DAL.Repository.Classes
             C.DoctorId,
             C.PatientId,
             FullName = C.DoctorPatient.Patient.User.FullName,
+            IsActive = C.DoctorPatient.IsActive,
             OtherPartyProfilePicture = C.DoctorPatient.Patient.User.ProfilePicture,
             C.CreatedAt,
             UnreadMessagesCount = _context.Messages
@@ -54,12 +55,12 @@ namespace ChatSystem.DAL.Repository.Classes
         .ToListAsync();
 
             return chats.Select(C => ToQueryModel(
-                C.Id, C.DoctorId, C.PatientId, C.FullName, C.OtherPartyProfilePicture, C.CreatedAt,
+                C.Id, C.DoctorId, C.PatientId, C.FullName, C.IsActive, C.OtherPartyProfilePicture, C.CreatedAt,
                 C.UnreadMessagesCount, C.Last?.Content, C.Last?.SenderId, C.Last?.CreatedAt)).ToList();
         }
 
         private static ChatQueryModel ToQueryModel(
-            int id, int doctorId, int patientId, string fullName, string? otherPartyProfilePicture, DateTime createdAt,
+            int id, int doctorId, int patientId, string fullName, bool isActive, string? otherPartyProfilePicture, DateTime createdAt,
             int unreadMessagesCount, string? lastContent, string? lastSenderId, DateTime? lastAt)
         {
             return new ChatQueryModel
@@ -68,6 +69,7 @@ namespace ChatSystem.DAL.Repository.Classes
                 DoctorId = doctorId,
                 PatientId = patientId,
                 FullName = fullName,
+                IsActive = isActive,
                 OtherPartyProfilePicture = otherPartyProfilePicture,
                 CreatedAt = createdAt,
                 UnreadMessagesCount = unreadMessagesCount,
@@ -102,6 +104,7 @@ namespace ChatSystem.DAL.Repository.Classes
                     c.DoctorId,
                     c.PatientId,
                     FullName = c.DoctorPatient.Doctor.User.FullName,
+                    IsActive = c.DoctorPatient.IsActive,
                     OtherPartyProfilePicture = c.DoctorPatient.Doctor.User.ProfilePicture,
                     c.CreatedAt,
                     UnreadMessagesCount = _context.Messages
@@ -122,7 +125,7 @@ namespace ChatSystem.DAL.Repository.Classes
                 .ToListAsync();
 
             return chats.Select(c => ToQueryModel(
-                c.Id, c.DoctorId, c.PatientId, c.FullName, c.OtherPartyProfilePicture, c.CreatedAt,
+                c.Id, c.DoctorId, c.PatientId, c.FullName, c.IsActive, c.OtherPartyProfilePicture, c.CreatedAt,
                 c.UnreadMessagesCount, c.Last?.Content, c.Last?.SenderId, c.Last?.CreatedAt)).ToList();
         }
     }

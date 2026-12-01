@@ -10,14 +10,15 @@ namespace ChatSystem.PL.Hubs
     [Authorize]
     public class ChatHub:Hub
     {
-        private static readonly Dictionary<string, HashSet<string>> _connections = new();
+        private readonly UserConnectionTracker _connectionTracker;
         private readonly IMessageServices _messageServices;
         private readonly IDoctorServices _doctorServices;
         private readonly IPatientServices _patientServices;
         private readonly IChatServices _chatServices;
         private readonly ChatMessageSender _messageSender;
-        public ChatHub(IMessageServices messageServices,IDoctorServices doctorServices,IPatientServices patientServices, IChatServices chatServices, ChatMessageSender messageSender)
+        public ChatHub(IMessageServices messageServices,IDoctorServices doctorServices,IPatientServices patientServices, IChatServices chatServices, ChatMessageSender messageSender, UserConnectionTracker connectionTracker)
         {
+            _connectionTracker = connectionTracker;
             _messageSender = messageSender;
             _messageServices = messageServices;
             _doctorServices = doctorServices;
@@ -143,18 +144,9 @@ namespace ChatSystem.PL.Hubs
             var userId = Context.UserIdentifier;
             if (!string.IsNullOrEmpty(userId))
             {
-                lock (_connections)
-                {
-                    if (!_connections.ContainsKey(userId))
-                    {
-                        _connections.Add(userId, new HashSet<string>());
-                    }
-                    _connections[userId].Add(Context.ConnectionId);
-                }
+                _connectionTracker.Add(Context);
                 Console.WriteLine($"User Connected: {userId}");
             }
-
-            
 
             await base.OnConnectedAsync();
         }
@@ -165,17 +157,9 @@ namespace ChatSystem.PL.Hubs
 
             if (!string.IsNullOrEmpty(userId)) {
 
-                lock (_connections)
+                if (_connectionTracker.Remove(Context))
                 {
-                    if (_connections.ContainsKey(userId))
-                    {
-                        _connections[userId].Remove(Context.ConnectionId);
-                        if (_connections[userId].Count == 0)
-                        {
-                            _connections.Remove(userId);
-                            Console.WriteLine($"User {userId} is Offline");
-                        }
-                    }
+                    Console.WriteLine($"User {userId} is Offline");
                 }
             }
 

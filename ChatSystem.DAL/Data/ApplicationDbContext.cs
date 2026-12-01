@@ -92,6 +92,30 @@ namespace ChatSystem.DAL.Data
                 .Property(d => d.MaxPatients)
                 .HasDefaultValue(20);
 
+            builder.Entity<ApplicationUser>(entity =>
+            {
+                entity.Property(u => u.BlockReason).HasMaxLength(500);
+                entity.Property(u => u.BlockedByUserId).HasMaxLength(450);
+                entity.Property(u => u.DeleteReason).HasMaxLength(500);
+                entity.Property(u => u.DeletedByUserId).HasMaxLength(450);
+            });
+
+            builder.Entity<DoctorPatient>()
+                .Property(dp => dp.IsActive)
+                .HasDefaultValue(true);
+
+            builder.Entity<DoctorPatient>()
+                .Property(dp => dp.UnlinkedByUserId)
+                .HasMaxLength(450);
+
+            builder.Entity<Doctor>()
+                .Property(d => d.ReviewedByUserId)
+                .HasMaxLength(450);
+
+            builder.Entity<Doctor>()
+                .Property(d => d.RejectionReason)
+                .HasMaxLength(500);
+
             builder.Entity<Chat>()
                 .HasOne(c => c.DoctorPatient)
                 .WithOne()

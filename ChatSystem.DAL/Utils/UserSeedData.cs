@@ -72,7 +72,8 @@ namespace ChatSystem.DAL.Utils
                 {
                     Specialization = "General",
                     UserId = user2.Id,
-                    Certificate="MBBS"
+                    Certificate="MBBS",
+                    ApprovalStatus = DoctorApprovalStatus.Approved
                 };
                 
                 var patient = new Patient

@@ -12,5 +12,8 @@ namespace ChatSystem.DAL.Models
         public Doctor Doctor { get; set; }
         public int PatientId { get; set; }
         public Patient Patient { get; set; }
+        public bool IsActive { get; set; } = true;
+        public DateTime? UnlinkedAt { get; set; }
+        public string? UnlinkedByUserId { get; set; }
     }
 }
