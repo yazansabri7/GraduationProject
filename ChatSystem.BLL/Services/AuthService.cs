@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace ChatSystem.BLL.Services
@@ -27,6 +28,12 @@ namespace ChatSystem.BLL.Services
         private readonly IPatientRepository _patientRepository;
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly IFileService _fileService;
+
+        private const int ResetCodeExpirationMinutes = 10;
+        private const int ResetCodeResendSeconds = 60;
+        private const int MaxResetCodesPerWindow = 5;
+        private const int ResetCodeWindowMinutes = 60;
+        private const int MaxResetPasswordAttempts = 5;
 
         public AuthService(UserManager<ApplicationUser> userManager
             , IJwtService jwtService, IDoctorRepository doctorRepository
@@ -313,11 +320,38 @@ namespace ChatSystem.BLL.Services
                     Message = "Email not found"
                 };
             }
-            var random = new Random();
-            var code = random.Next(10000, 99999).ToString();
+            var now = DateTime.UtcNow;
+            if (user.ResetCodeLastSentAt.HasValue &&
+                now - user.ResetCodeLastSentAt.Value < TimeSpan.FromSeconds(ResetCodeResendSeconds))
+            {
+                return new ForgetPasswordResponse
+                {
+                    Success = false,
+                    Message = "Please wait a minute before requesting a new code."
+                };
+            }
+            // Hourly limit: start a new window when there is none or it is older than 1 hour
+            if (!user.ResetCodeWindowStart.HasValue ||
+                now - user.ResetCodeWindowStart.Value > TimeSpan.FromMinutes(ResetCodeWindowMinutes))
+            {
+                user.ResetCodeWindowStart = now;
+                user.ResetCodesSentInWindow = 0;
+            }
+            if (user.ResetCodesSentInWindow >= MaxResetCodesPerWindow)
+            {
+                return new ForgetPasswordResponse
+                {
+                    Success = false,
+                    Message = "Too many code requests. Please try again later."
+                };
+            }
+            var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
             user.CodeResetPassword = code;
-            user.CodeResetPasswordExpiration = DateTime.UtcNow.AddMinutes(10);
-            await _emailSender.SendEmailAsync(user.Email, "Reset Password", $"<p>Your Code is {code}</p>");
+            user.CodeResetPasswordExpiration = now.AddMinutes(ResetCodeExpirationMinutes);
+            user.ResetPasswordAttempts = 0;
+            user.ResetCodeLastSentAt = now;
+            user.ResetCodesSentInWindow++;
+            await _emailSender.SendEmailAsync(user.Email, "Reset Password", $"<p>Your code is {code}. It expires in {ResetCodeExpirationMinutes} minutes.</p>");
             await _userManager.UpdateAsync(user);
             return new ForgetPasswordResponse
             {
@@ -336,20 +370,39 @@ namespace ChatSystem.BLL.Services
                     Message = "Email not found"
                 };
             }
-            else if (user.CodeResetPassword != request.Code )
+            else if (string.IsNullOrEmpty(user.CodeResetPassword) ||
+                user.CodeResetPasswordExpiration == null ||
+                user.CodeResetPasswordExpiration < DateTime.UtcNow)
             {
                 return new ResetPasswordResponse
                 {
                     Success = false,
-                    Message = "Invalid Code"
+                    Message = "Invalid or expired code. Please request a new code."
                 };
             }
-            else if(user.CodeResetPasswordExpiration < DateTime.UtcNow)
+            else if (!CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(user.CodeResetPassword),
+                Encoding.UTF8.GetBytes(request.Code ?? string.Empty)))
             {
+                user.ResetPasswordAttempts++;
+                if (user.ResetPasswordAttempts >= MaxResetPasswordAttempts)
+                {
+                    user.CodeResetPassword = null;
+                    user.CodeResetPasswordExpiration = null;
+                    await _userManager.UpdateAsync(user);
+                    return new ResetPasswordResponse
+                    {
+                        Success = false,
+                        Message = "Too many attempts. Please request a new code."
+                    };
+                }
+                await _userManager.UpdateAsync(user);
                 return new ResetPasswordResponse
                 {
                     Success = false,
-                    Message = "Expired Code"
+                    Message = MaxResetPasswordAttempts - user.ResetPasswordAttempts == 1
+                        ? "Invalid code. 1 attempt left."
+                        : $"Invalid code. {MaxResetPasswordAttempts - user.ResetPasswordAttempts} attempts left."
                 };
             }
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
@@ -365,6 +418,9 @@ namespace ChatSystem.BLL.Services
             }
             user.CodeResetPassword = null;
             user.CodeResetPasswordExpiration = null;
+            user.ResetPasswordAttempts = 0;
+            user.ResetCodesSentInWindow = 0;
+            user.ResetCodeWindowStart = null;
             await _userManager.UpdateAsync(user);
             await _emailSender.SendEmailAsync(user.Email, "Password Reset Successful", $"<p>Your password has been reset successfully</p>");
             return new ResetPasswordResponse
