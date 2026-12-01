@@ -34,6 +34,7 @@ namespace ChatSystem.BLL.Services
 
         private const int ResetCodeExpirationMinutes = 10;
         private const int ResetCodeResendSeconds = 60;
+        private const int ConfirmationEmailResendSeconds = 60;
         private const int MaxResetCodesPerWindow = 5;
         private const int ResetCodeWindowMinutes = 60;
         private const int MaxResetPasswordAttempts = 5;
@@ -95,7 +96,7 @@ namespace ChatSystem.BLL.Services
                     return new LoginResponse
                     {
                         Success = false,
-                        Message = "Email is not confirmed , please confirm your email"
+                        Message = "Please confirm your email first. You can request a new confirmation link."
                     };
                 }
                 if (!result.Succeeded)
@@ -208,6 +209,8 @@ namespace ChatSystem.BLL.Services
                 token = Uri.EscapeDataString(token);
                 var emailUrl = $"{request.Scheme}://{request.Host}/api/Account/ConfirmEmail?&token={token}&userId={user.Id}";
                 await SendEmailAsync(user, EmailTemplates.DoctorRegistered(user.FullName, emailUrl));
+                user.ConfirmationEmailLastSentAt = DateTime.UtcNow;
+                await _userManager.UpdateAsync(user);
 
 
 
@@ -298,6 +301,8 @@ namespace ChatSystem.BLL.Services
                 token = Uri.EscapeDataString(token);
                 var emailUrl = $"{request.Scheme}://{request.Host}/api/Account/ConfirmEmail?&token={token}&userId={user.Id}";
                 await SendEmailAsync(user, EmailTemplates.PatientWelcome(user.FullName, emailUrl));
+                user.ConfirmationEmailLastSentAt = DateTime.UtcNow;
+                await _userManager.UpdateAsync(user);
                 var patient = new Patient
                 {
                     UserId = user.Id,
@@ -352,6 +357,13 @@ namespace ChatSystem.BLL.Services
                 };
             }
             var now = DateTime.UtcNow;
+            // Kept so a failed email can be undone (the user is not throttled for an email that never arrived)
+            var previousCode = user.CodeResetPassword;
+            var previousExpiration = user.CodeResetPasswordExpiration;
+            var previousAttempts = user.ResetPasswordAttempts;
+            var previousLastSentAt = user.ResetCodeLastSentAt;
+            var previousSentInWindow = user.ResetCodesSentInWindow;
+            var previousWindowStart = user.ResetCodeWindowStart;
             if (user.ResetCodeLastSentAt.HasValue &&
                 now - user.ResetCodeLastSentAt.Value < TimeSpan.FromSeconds(ResetCodeResendSeconds))
             {
@@ -382,7 +394,20 @@ namespace ChatSystem.BLL.Services
             user.ResetPasswordAttempts = 0;
             user.ResetCodeLastSentAt = now;
             user.ResetCodesSentInWindow++;
-            await SendEmailAsync(user, EmailTemplates.PasswordResetCode(user.FullName, code, ResetCodeExpirationMinutes));
+            if (!await SendEmailAsync(user, EmailTemplates.PasswordResetCode(user.FullName, code, ResetCodeExpirationMinutes)))
+            {
+                user.CodeResetPassword = previousCode;
+                user.CodeResetPasswordExpiration = previousExpiration;
+                user.ResetPasswordAttempts = previousAttempts;
+                user.ResetCodeLastSentAt = previousLastSentAt;
+                user.ResetCodesSentInWindow = previousSentInWindow;
+                user.ResetCodeWindowStart = previousWindowStart;
+                return new ForgetPasswordResponse
+                {
+                    Success = false,
+                    Message = "We couldn't send the email right now. Please try again in a few minutes."
+                };
+            }
             await _userManager.UpdateAsync(user);
             return new ForgetPasswordResponse
             {
@@ -595,6 +620,59 @@ namespace ChatSystem.BLL.Services
                 Message = "Profile picture deleted successfully"
             };
         }
+        public async Task<RegisterResponse> ResendConfirmationEmailAsync(ResendConfirmationEmailRequest request, HttpRequest httpRequest)
+        {
+            var user = await _userManager.FindByEmailAsync(request.Email);
+            // The same answer for unknown, blocked and deleted accounts, so it does not reveal whether an account exists
+            if (user is null || user.IsDeleted || user.IsBlocked)
+            {
+                return new RegisterResponse
+                {
+                    Success = true,
+                    Message = "If an account with this email exists and is not confirmed, we sent a new confirmation link."
+                };
+            }
+            if (user.EmailConfirmed)
+            {
+                return new RegisterResponse
+                {
+                    Success = true,
+                    Message = "Your email is already confirmed. You can log in."
+                };
+            }
+            if (user.ConfirmationEmailLastSentAt.HasValue &&
+                DateTime.UtcNow - user.ConfirmationEmailLastSentAt.Value < TimeSpan.FromSeconds(ConfirmationEmailResendSeconds))
+            {
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = "Please wait a minute before requesting a new confirmation email."
+                };
+            }
+
+            var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+            token = Uri.EscapeDataString(token);
+            var emailUrl = $"{httpRequest.Scheme}://{httpRequest.Host}/api/Account/ConfirmEmail?&token={token}&userId={user.Id}";
+            var email = await _userManager.IsInRoleAsync(user, "Doctor")
+                ? EmailTemplates.DoctorRegistered(user.FullName, emailUrl)
+                : EmailTemplates.PatientWelcome(user.FullName, emailUrl);
+            if (!await SendEmailAsync(user, email))
+            {
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = "We couldn't send the email right now. Please try again in a few minutes."
+                };
+            }
+            user.ConfirmationEmailLastSentAt = DateTime.UtcNow;
+            await _userManager.UpdateAsync(user);
+            return new RegisterResponse
+            {
+                Success = true,
+                Message = "If an account with this email exists and is not confirmed, we sent a new confirmation link."
+            };
+        }
+
         // Doctors can only log in when an admin approved them (null = allowed)
         private async Task<string?> GetDoctorApprovalErrorAsync(ApplicationUser user)
         {
@@ -616,7 +694,7 @@ namespace ChatSystem.BLL.Services
         }
 
         // An email failure never fails the action
-        private async Task SendEmailAsync(ApplicationUser user, EmailContent email)
+        private async Task<bool> SendEmailAsync(ApplicationUser user, EmailContent email)
         {
             try
             {
@@ -624,12 +702,14 @@ namespace ChatSystem.BLL.Services
                 {
                     await _emailSender.SendEmailAsync(user.Email, email.Subject, email.Html, email.Text);
                     _logger.LogInformation("Email '{Subject}' sent to user {UserId}", email.Subject, user.Id);
+                    return true;
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Email '{Subject}' to user {UserId} failed", email.Subject, user.Id);
             }
+            return false;
         }
 
         // Persisted + real-time notification for every admin (never fails the caller)

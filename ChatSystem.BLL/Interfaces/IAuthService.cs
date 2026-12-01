@@ -23,5 +23,6 @@ namespace ChatSystem.BLL.Interfaces
         Task<LoginResponse> RefreshTokenAsync(TokenApiRequest request);
         Task<RegisterResponse> ResubmitDoctorCertificateAsync(ResubmitDoctorCertificateRequest request);
         Task<ApiResponce<bool>> LogoutAsync(string userId);
+        Task<RegisterResponse> ResendConfirmationEmailAsync(ResendConfirmationEmailRequest request, HttpRequest httpRequest);
     }
 }

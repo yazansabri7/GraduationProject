@@ -28,6 +28,7 @@ namespace ChatSystem.DAL.Models
         public DateTime? ResetCodeLastSentAt { get; set; }
         public int ResetCodesSentInWindow { get; set; } = 0;
         public DateTime? ResetCodeWindowStart { get; set; }
+        public DateTime? ConfirmationEmailLastSentAt { get; set; }
         public bool IsBlocked { get; set; }
         public string? BlockReason { get; set; }
         public DateTime? BlockedAt { get; set; }
