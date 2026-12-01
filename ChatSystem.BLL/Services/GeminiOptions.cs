@@ -19,10 +19,10 @@ namespace ChatSystem.BLL.Services
         public string? Model { get; set; }
 
         // Per-attempt timeout (one HTTP call to one model)
-        public int TimeoutSeconds { get; set; } = 20;
+        public int TimeoutSeconds { get; set; } = 12;
 
         // Total time budget for the whole AnalyzeAsync call (all models and retries)
-        public int TotalTimeoutSeconds { get; set; } = 45;
+        public int TotalTimeoutSeconds { get; set; } = 30;
 
         // Effective ordered model list (Models, or the legacy Model as a one-item list)
         public List<string> GetModels()

@@ -122,7 +122,7 @@ The summary is 2-3 sentences.
             var lastFailure = FailureKind.Unavailable;
 
             // Total time budget for the whole call, linked to the caller's token (client disconnect)
-            var totalSeconds = _options.TotalTimeoutSeconds > 0 ? _options.TotalTimeoutSeconds : 45;
+            var totalSeconds = _options.TotalTimeoutSeconds > 0 ? _options.TotalTimeoutSeconds : 30;
             using var totalCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             totalCts.CancelAfter(TimeSpan.FromSeconds(totalSeconds));
 
@@ -145,7 +145,7 @@ The summary is 2-3 sentences.
         private async Task<ModelAttempt> TryModelAsync(
             string model, string body, CancellationToken totalToken, CancellationToken cancellationToken)
         {
-            var perAttempt = TimeSpan.FromSeconds(_options.TimeoutSeconds > 0 ? _options.TimeoutSeconds : 20);
+            var perAttempt = TimeSpan.FromSeconds(_options.TimeoutSeconds > 0 ? _options.TimeoutSeconds : 12);
             var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
 
             for (var attempt = 1; attempt <= 2; attempt++)
