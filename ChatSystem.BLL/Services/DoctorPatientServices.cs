@@ -21,6 +21,7 @@ namespace ChatSystem.BLL.Services
         private readonly INotificationService _notificationService;
         private readonly IUserRepository _userRepository;
         private readonly ILogger<DoctorPatientServices> _logger;
+        private readonly IAuditService _auditService;
 
         public DoctorPatientServices(
             IDoctorPatientRepository doctorPatientRepository,
@@ -30,8 +31,10 @@ namespace ChatSystem.BLL.Services
             IChatRepository chatRepository,
             INotificationService notificationService,
             IUserRepository userRepository,
-            ILogger<DoctorPatientServices> logger)
+            ILogger<DoctorPatientServices> logger,
+            IAuditService auditService)
         {
+            _auditService = auditService;
             _doctorPatientRepository = doctorPatientRepository;
             _patientRepository = patientRepository;
             _doctorRepository = doctorRepository;
@@ -230,6 +233,16 @@ namespace ChatSystem.BLL.Services
 
                 // Never below 0
                 await _doctorRepository.DecrementPatientCountAsync(doctorId);
+
+                // Saved in the same transaction as the unlink
+                if (unlinkedBy == UnlinkedBy.Admin)
+                {
+                    var auditDoctor = await _doctorRepository.GetDoctorProfileAsync(doctorId);
+                    var auditPatient = await _patientRepository.GetPatientProfileAsync(patientId);
+                    await _auditService.LogAsync(AuditActions.LinkRemovedByAdmin, auditPatient?.UserId, "DoctorPatient",
+                        $"{doctorId}-{patientId}", null, new { doctorName = auditDoctor?.User.FullName });
+                    await _unitOfWork.SaveChangesAsync();
+                }
 
                 await _unitOfWork.CommitAsync();
             }

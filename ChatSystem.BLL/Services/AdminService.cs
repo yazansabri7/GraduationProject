@@ -36,6 +36,7 @@ namespace ChatSystem.BLL.Services
         private readonly IDoctorPatientServices _doctorPatientServices;
         private readonly IMemoryCache _cache;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IAuditService _auditService;
 
         public AdminService(UserManager<ApplicationUser> userManager
             , IDoctorRepository doctorRepository
@@ -49,8 +50,10 @@ namespace ChatSystem.BLL.Services
             , IDoctorPatientRepository doctorPatientRepository
             , IDoctorPatientServices doctorPatientServices
             , IMemoryCache cache
-            , IUnitOfWork unitOfWork)
+            , IUnitOfWork unitOfWork
+            , IAuditService auditService)
         {
+            _auditService = auditService;
             _adminRepository = adminRepository;
             _doctorPatientRepository = doctorPatientRepository;
             _doctorPatientServices = doctorPatientServices;
@@ -69,6 +72,7 @@ namespace ChatSystem.BLL.Services
         public async Task<ApiResponce<List<DoctorApprovalResponse>>> GetDoctorsByStatusAsync(DoctorApprovalStatus status, HttpRequest request)
         {
             var doctors = await _doctorRepository.GetByApprovalStatusAsync(status);
+            var reviewers = await _adminRepository.GetFullNamesAsync(doctors.Where(d => d.ReviewedByUserId != null).Select(d => d.ReviewedByUserId!));
             return new ApiResponce<List<DoctorApprovalResponse>>
             {
                 Success = true,
@@ -86,7 +90,8 @@ namespace ChatSystem.BLL.Services
                     ApprovalStatus = d.ApprovalStatus.ToString(),
                     HasCertificate = _fileService.GetCertificatePath(d.Certificate) is not null,
                     ReviewedAt = d.ReviewedAt,
-                    RejectionReason = d.RejectionReason
+                    RejectionReason = d.RejectionReason,
+                    ReviewedByName = d.ReviewedByUserId != null && reviewers.TryGetValue(d.ReviewedByUserId, out var reviewer) ? reviewer : null
                 }).ToList()
             };
         }
@@ -106,6 +111,7 @@ namespace ChatSystem.BLL.Services
             doctor.ReviewedAt = DateTime.UtcNow;
             doctor.ReviewedByUserId = adminUserId;
             doctor.RejectionReason = null;
+            await _auditService.LogAsync(AuditActions.DoctorApproved, doctor.UserId, "Doctor", doctor.Id.ToString());
             await _doctorRepository.Update(doctor);
 
             // Notification and email failures must not fail the request
@@ -153,6 +159,7 @@ namespace ChatSystem.BLL.Services
             doctor.ReviewedAt = DateTime.UtcNow;
             doctor.ReviewedByUserId = adminUserId;
             doctor.RejectionReason = reason;
+            await _auditService.LogAsync(AuditActions.DoctorRejected, doctor.UserId, "Doctor", doctor.Id.ToString(), reason);
             await _doctorRepository.Update(doctor);
 
             // The rejected doctor must log in again, so the refresh token is cleared
@@ -246,6 +253,7 @@ namespace ChatSystem.BLL.Services
             }
 
             var response = details.Adapt<AdminUserDetailsResponse>();
+            response.RecentAuditLogs = details.RecentAuditLogs.Select(ToAuditResponse).ToList();
             response.ProfilePicture = ProfilePictureUrl.Build(request, details.ProfilePicture);
             if (details.DoctorId is not null)
             {
@@ -272,6 +280,42 @@ namespace ChatSystem.BLL.Services
                 Message = "User retrieved successfully",
                 Data = response
             };
+        }
+
+        public async Task<ApiResponce<AuditLogPageResponse>> GetAuditLogsAsync(string? action, string? actorUserId, string? targetUserId, string? search, DateTime? from, DateTime? to, int page, int pageSize)
+        {
+            if (page < 1 || pageSize < 1 || pageSize > 100)
+            {
+                return new ApiResponce<AuditLogPageResponse> { Success = false, Message = "Page must be 1 or more and page size between 1 and 100." };
+            }
+            var (items, totalCount) = await _adminRepository.GetAuditLogsAsync(action, actorUserId, targetUserId, search, from, to, page, pageSize);
+            return new ApiResponce<AuditLogPageResponse>
+            {
+                Success = true,
+                Message = "Audit logs retrieved successfully",
+                Data = new AuditLogPageResponse
+                {
+                    Items = items.Select(ToAuditResponse).ToList(),
+                    TotalCount = totalCount,
+                    Page = page,
+                    PageSize = pageSize
+                }
+            };
+        }
+
+        public async Task LogCertificateDownloadAsync(int doctorId)
+        {
+            var userId = await _doctorRepository.getUserIdByDoctorId(doctorId);
+            await _auditService.LogAsync(AuditActions.CertificateDownloaded, userId, "Doctor", doctorId.ToString());
+            await _unitOfWork.SaveChangesAsync();
+        }
+
+        // ChangesJson is returned as a JSON object, not a string
+        private static AuditLogResponse ToAuditResponse(AuditLog log)
+        {
+            var response = log.Adapt<AuditLogResponse>();
+            response.Changes = log.ChangesJson is null ? null : System.Text.Json.JsonDocument.Parse(log.ChangesJson).RootElement.Clone();
+            return response;
         }
 
         // 404 for a missing user, 400 for administrator accounts (including the caller)
@@ -351,6 +395,7 @@ namespace ChatSystem.BLL.Services
             user.BlockedByUserId = adminUserId;
             user.RefreshToken = null;
             user.RefreshTokenExpiration = null;
+            await _auditService.LogAsync(AuditActions.UserBlocked, user.Id, reason: reason);
             await _userManager.UpdateAsync(user);
             await _userManager.UpdateSecurityStampAsync(user);
             _cache.Remove(UserStatusCache.Key(user.Id));
@@ -375,6 +420,7 @@ namespace ChatSystem.BLL.Services
             user.BlockReason = null;
             user.BlockedAt = null;
             user.BlockedByUserId = null;
+            await _auditService.LogAsync(AuditActions.UserUnblocked, user.Id);
             await _userManager.UpdateAsync(user);
             _cache.Remove(UserStatusCache.Key(user.Id));
 
@@ -406,6 +452,7 @@ namespace ChatSystem.BLL.Services
             user.DeletedByUserId = adminUserId;
             user.RefreshToken = null;
             user.RefreshTokenExpiration = null;
+            await _auditService.LogAsync(AuditActions.UserDeleted, user.Id, reason: reason);
             await _userManager.UpdateAsync(user);
             await _userManager.UpdateSecurityStampAsync(user);
             _cache.Remove(UserStatusCache.Key(user.Id));
@@ -438,6 +485,7 @@ namespace ChatSystem.BLL.Services
             user.DeleteReason = null;
             user.DeletedAt = null;
             user.DeletedByUserId = null;
+            await _auditService.LogAsync(AuditActions.UserRestored, user.Id);
             await _userManager.UpdateAsync(user);
             _cache.Remove(UserStatusCache.Key(user.Id));
 
@@ -502,6 +550,8 @@ namespace ChatSystem.BLL.Services
                     ReviewedAt = DateTime.UtcNow,
                     ReviewedByUserId = adminUserId
                 };
+                await _auditService.LogAsync(AuditActions.DoctorCreatedByAdmin, user.Id, "Doctor", null, null,
+                    new { specialization = request.Specialization, certificateUploaded = certificateFileName is not null });
                 await _doctorRepository.Create(doctor);
                 await _unitOfWork.CommitAsync();
             }
@@ -529,6 +579,7 @@ namespace ChatSystem.BLL.Services
             {
                 return new ApiResponce<bool> { Success = false, Data = false, Message = DoctorNotFoundMessage };
             }
+            var changes = new Dictionary<string, object>();
             if (request.MaxPatients.HasValue)
             {
                 if (request.MaxPatients < 1 || request.MaxPatients > 200)
@@ -544,6 +595,10 @@ namespace ChatSystem.BLL.Services
                         Message = $"Max patients cannot be lower than the current number of active patients ({doctor.ActivePatientsCount})."
                     };
                 }
+                if (doctor.MaxPatients != request.MaxPatients.Value)
+                {
+                    changes["maxPatients"] = new { old = doctor.MaxPatients, @new = request.MaxPatients.Value };
+                }
                 doctor.MaxPatients = request.MaxPatients.Value;
             }
             if (request.Specialization is not null)
@@ -552,11 +607,23 @@ namespace ChatSystem.BLL.Services
                 {
                     return new ApiResponce<bool> { Success = false, Data = false, Message = "Specialization cannot be empty." };
                 }
+                if (doctor.Specialization != request.Specialization.Trim())
+                {
+                    changes["specialization"] = new { old = doctor.Specialization, @new = request.Specialization.Trim() };
+                }
                 doctor.Specialization = request.Specialization.Trim();
             }
             if (request.IsAvailable.HasValue)
             {
+                if (doctor.IsAvailable != request.IsAvailable.Value)
+                {
+                    changes["isAvailable"] = new { old = doctor.IsAvailable, @new = request.IsAvailable.Value };
+                }
                 doctor.IsAvailable = request.IsAvailable.Value;
+            }
+            if (changes.Count > 0)
+            {
+                await _auditService.LogAsync(AuditActions.DoctorUpdated, doctor.UserId, "Doctor", doctor.Id.ToString(), null, changes);
             }
             await _doctorRepository.Update(doctor);
             return new ApiResponce<bool> { Success = true, Data = true, Message = "Doctor updated successfully" };

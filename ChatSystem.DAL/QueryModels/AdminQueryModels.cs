@@ -62,5 +62,7 @@ namespace ChatSystem.DAL.QueryModels
         public int? MaxPatients { get; set; }
         public string? Certificate { get; set; }
         public string? RejectionReason { get; set; }
+        public string? ReviewedByName { get; set; }
+        public List<AuditLog> RecentAuditLogs { get; set; } = new();
     }
 }

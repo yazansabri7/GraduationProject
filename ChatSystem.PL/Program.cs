@@ -183,6 +183,7 @@ builder.Services.AddScoped<ChatMessageSender>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IAdminRepository, AdminRepository>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<IAuditService, AuditService>();
 
 // AI health analysis (Gemini). ApiKey comes from user-secrets / env var Gemini__ApiKey
 builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection(GeminiOptions.SectionName));
