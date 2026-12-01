@@ -47,7 +47,7 @@ namespace ChatSystem.DAL.Repository.Classes
         {
             return await _context.Doctors.AsNoTracking().
                 Include(d => d.User).
-                Where(d => d.IsAvailable && d.ApprovalStatus == DoctorApprovalStatus.Approved).ToListAsync()
+                Where(d => d.IsAvailable && d.ApprovalStatus == DoctorApprovalStatus.Approved && !d.User.IsBlocked && !d.User.IsDeleted).ToListAsync()
                 ;
         }
 

@@ -6,7 +6,9 @@ using Mapster;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using ChatSystem.DAL.Transaction.Interface;
 using ChatSystem.DAL.Repository.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -17,6 +19,8 @@ namespace ChatSystem.BLL.Services
     public class AdminService : IAdminService
     {
         public const string DoctorNotFoundMessage = "Doctor not found.";
+        public const string UserNotFoundMessage = "User not found.";
+        public const string AdminNotAllowedMessage = "This action is not allowed on administrator accounts.";
 
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IDoctorRepository _doctorRepository;
@@ -24,14 +28,29 @@ namespace ChatSystem.BLL.Services
         private readonly IEmailSender _emailSender;
         private readonly IFileService _fileService;
         private readonly ILogger<AdminService> _logger;
+        private readonly IAdminRepository _adminRepository;
+        private readonly IDoctorPatientRepository _doctorPatientRepository;
+        private readonly IDoctorPatientServices _doctorPatientServices;
+        private readonly IMemoryCache _cache;
+        private readonly IUnitOfWork _unitOfWork;
 
         public AdminService(UserManager<ApplicationUser> userManager
             , IDoctorRepository doctorRepository
             , INotificationService notificationService
             , IEmailSender emailSender
             , IFileService fileService
-            , ILogger<AdminService> logger)
+            , ILogger<AdminService> logger
+            , IAdminRepository adminRepository
+            , IDoctorPatientRepository doctorPatientRepository
+            , IDoctorPatientServices doctorPatientServices
+            , IMemoryCache cache
+            , IUnitOfWork unitOfWork)
         {
+            _adminRepository = adminRepository;
+            _doctorPatientRepository = doctorPatientRepository;
+            _doctorPatientServices = doctorPatientServices;
+            _cache = cache;
+            _unitOfWork = unitOfWork;
             _userManager = userManager;
             _doctorRepository = doctorRepository;
             _notificationService = notificationService;
@@ -164,6 +183,365 @@ namespace ChatSystem.BLL.Services
             }
             return new ApiResponce<bool> { Success = true, Data = true, Message = "Doctor rejected successfully" };
         }
+        public async Task<ApiResponce<AdminStatsResponse>> GetStatsAsync()
+        {
+            var stats = await _adminRepository.GetStatsAsync();
+            return new ApiResponce<AdminStatsResponse>
+            {
+                Success = true,
+                Message = "Stats retrieved successfully",
+                Data = stats.Adapt<AdminStatsResponse>()
+            };
+        }
+
+        public async Task<ApiResponce<AdminUserPageResponse>> GetUsersAsync(string? role, string? search, string? status, int page, int pageSize, HttpRequest request)
+        {
+            status = string.IsNullOrWhiteSpace(status) ? "active" : status.Trim().ToLower();
+            if (status != "active" && status != "blocked" && status != "deleted")
+            {
+                return new ApiResponce<AdminUserPageResponse> { Success = false, Message = "Status must be active, blocked or deleted." };
+            }
+            if (!string.IsNullOrWhiteSpace(role) && role != "Patient" && role != "Doctor" && role != "Admin")
+            {
+                return new ApiResponce<AdminUserPageResponse> { Success = false, Message = "Role must be Patient, Doctor or Admin." };
+            }
+            if (page < 1 || pageSize < 1 || pageSize > 100)
+            {
+                return new ApiResponce<AdminUserPageResponse> { Success = false, Message = "Page must be 1 or more and page size between 1 and 100." };
+            }
+
+            var (items, totalCount) = await _adminRepository.GetUsersAsync(role, search, status, page, pageSize);
+            var responses = items.Select(i =>
+            {
+                var response = i.Adapt<AdminUserResponse>();
+                response.ProfilePicture = ProfilePictureUrl.Build(request, i.ProfilePicture);
+                return response;
+            }).ToList();
+
+            return new ApiResponce<AdminUserPageResponse>
+            {
+                Success = true,
+                Message = "Users retrieved successfully",
+                Data = new AdminUserPageResponse
+                {
+                    Items = responses,
+                    TotalCount = totalCount,
+                    Page = page,
+                    PageSize = pageSize
+                }
+            };
+        }
+
+        public async Task<ApiResponce<AdminUserDetailsResponse>> GetUserDetailsAsync(string userId, HttpRequest request)
+        {
+            var details = await _adminRepository.GetUserDetailsAsync(userId);
+            if (details is null)
+            {
+                return new ApiResponce<AdminUserDetailsResponse> { Success = false, Message = UserNotFoundMessage };
+            }
+
+            var response = details.Adapt<AdminUserDetailsResponse>();
+            response.ProfilePicture = ProfilePictureUrl.Build(request, details.ProfilePicture);
+            if (details.DoctorId is not null)
+            {
+                response.HasCertificate = _fileService.GetCertificatePath(details.Certificate) is not null;
+            }
+            if (details.PatientId is not null)
+            {
+                response.LatestAnalysis = details.LatestRiskLevel is null
+                    ? null
+                    : new AdminLatestAnalysisResponse
+                    {
+                        RiskLevel = details.LatestRiskLevel.Value.ToString(),
+                        CreatedAt = details.LatestAnalysisAt!.Value
+                    };
+            }
+            else
+            {
+                response.ActiveDoctors = null;
+            }
+
+            return new ApiResponce<AdminUserDetailsResponse>
+            {
+                Success = true,
+                Message = "User retrieved successfully",
+                Data = response
+            };
+        }
+
+        // 404 for a missing user, 400 for administrator accounts (including the caller)
+        private async Task<(ApplicationUser? User, ApiResponce<bool>? Error)> GetManageableUserAsync(string userId, string adminUserId)
+        {
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                return (null, new ApiResponce<bool> { Success = false, Data = false, Message = UserNotFoundMessage });
+            }
+            if (user.Id == adminUserId || await _userManager.IsInRoleAsync(user, "Admin"))
+            {
+                return (null, new ApiResponce<bool> { Success = false, Data = false, Message = AdminNotAllowedMessage });
+            }
+            return (user, null);
+        }
+
+        // Email failures never fail the action
+        private async Task SendUserEmailAsync(ApplicationUser user, string subject, string body)
+        {
+            try
+            {
+                if (user.Email is not null)
+                {
+                    await _emailSender.SendEmailAsync(user.Email, subject, body);
+                    _logger.LogInformation("Email '{Subject}' sent to user {UserId}", subject, user.Id);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Email '{Subject}' to user {UserId} failed", subject, user.Id);
+            }
+        }
+
+        private static string? ValidateReason(string? reason)
+        {
+            reason = reason?.Trim() ?? string.Empty;
+            return reason.Length < 5 || reason.Length > 500 ? "Reason must be between 5 and 500 characters." : null;
+        }
+
+        public async Task<ApiResponce<bool>> BlockUserAsync(string userId, string adminUserId, string reason)
+        {
+            var (user, error) = await GetManageableUserAsync(userId, adminUserId);
+            if (error is not null)
+            {
+                return error;
+            }
+            var reasonError = ValidateReason(reason);
+            if (reasonError is not null)
+            {
+                return new ApiResponce<bool> { Success = false, Data = false, Message = reasonError };
+            }
+            if (user!.IsBlocked)
+            {
+                return new ApiResponce<bool> { Success = false, Data = false, Message = "User is already blocked." };
+            }
+            reason = reason.Trim();
+            user.IsBlocked = true;
+            user.BlockReason = reason;
+            user.BlockedAt = DateTime.UtcNow;
+            user.BlockedByUserId = adminUserId;
+            user.RefreshToken = null;
+            user.RefreshTokenExpiration = null;
+            await _userManager.UpdateAsync(user);
+            await _userManager.UpdateSecurityStampAsync(user);
+            _cache.Remove(UserStatusCache.Key(user.Id));
+
+            await SendUserEmailAsync(user, "Account blocked",
+                $"<p>Your ChatSystem account has been blocked. Reason: {System.Net.WebUtility.HtmlEncode(reason)}</p>");
+            return new ApiResponce<bool> { Success = true, Data = true, Message = "User blocked successfully" };
+        }
+
+        public async Task<ApiResponce<bool>> UnblockUserAsync(string userId, string adminUserId)
+        {
+            var (user, error) = await GetManageableUserAsync(userId, adminUserId);
+            if (error is not null)
+            {
+                return error;
+            }
+            if (!user!.IsBlocked)
+            {
+                return new ApiResponce<bool> { Success = false, Data = false, Message = "User is not blocked." };
+            }
+            user.IsBlocked = false;
+            user.BlockReason = null;
+            user.BlockedAt = null;
+            user.BlockedByUserId = null;
+            await _userManager.UpdateAsync(user);
+            _cache.Remove(UserStatusCache.Key(user.Id));
+
+            await SendUserEmailAsync(user, "Account active again", "<p>Your ChatSystem account is active again.</p>");
+            return new ApiResponce<bool> { Success = true, Data = true, Message = "User unblocked successfully" };
+        }
+
+        public async Task<ApiResponce<bool>> DeleteUserAsync(string userId, string adminUserId, string reason)
+        {
+            var (user, error) = await GetManageableUserAsync(userId, adminUserId);
+            if (error is not null)
+            {
+                return error;
+            }
+            var reasonError = ValidateReason(reason);
+            if (reasonError is not null)
+            {
+                return new ApiResponce<bool> { Success = false, Data = false, Message = reasonError };
+            }
+            if (user!.IsDeleted)
+            {
+                return new ApiResponce<bool> { Success = false, Data = false, Message = "User is already deleted." };
+            }
+            reason = reason.Trim();
+            // Soft delete: nothing is physically deleted, the medical records stay
+            user.IsDeleted = true;
+            user.DeleteReason = reason;
+            user.DeletedAt = DateTime.UtcNow;
+            user.DeletedByUserId = adminUserId;
+            user.RefreshToken = null;
+            user.RefreshTokenExpiration = null;
+            await _userManager.UpdateAsync(user);
+            await _userManager.UpdateSecurityStampAsync(user);
+            _cache.Remove(UserStatusCache.Key(user.Id));
+
+            // End every active connection (counters stay correct and the other side is notified)
+            var links = await _doctorPatientRepository.GetActiveLinksForUserAsync(user.Id);
+            foreach (var link in links)
+            {
+                await _doctorPatientServices.UnlinkAsync(link.DoctorId, link.PatientId, adminUserId, UnlinkedBy.Admin);
+            }
+
+            await SendUserEmailAsync(user, "Account deleted",
+                $"<p>Your ChatSystem account has been deleted. Reason: {System.Net.WebUtility.HtmlEncode(reason)}. If you think this is a mistake, contact the administrator.</p>");
+            return new ApiResponce<bool> { Success = true, Data = true, Message = "User deleted successfully" };
+        }
+
+        public async Task<ApiResponce<bool>> RestoreUserAsync(string userId, string adminUserId)
+        {
+            var (user, error) = await GetManageableUserAsync(userId, adminUserId);
+            if (error is not null)
+            {
+                return error;
+            }
+            if (!user!.IsDeleted)
+            {
+                return new ApiResponce<bool> { Success = false, Data = false, Message = "User is not deleted." };
+            }
+            // The links are not restored automatically
+            user.IsDeleted = false;
+            user.DeleteReason = null;
+            user.DeletedAt = null;
+            user.DeletedByUserId = null;
+            await _userManager.UpdateAsync(user);
+            _cache.Remove(UserStatusCache.Key(user.Id));
+
+            await SendUserEmailAsync(user, "Account restored", "<p>Your ChatSystem account has been restored. You can log in again.</p>");
+            return new ApiResponce<bool> { Success = true, Data = true, Message = "User restored successfully" };
+        }
+
+        public async Task<ApiResponce<int>> AddDoctorAsync(AddDoctorRequest request, string adminUserId)
+        {
+            if (request.CertificateFile is not null)
+            {
+                var certificateError = _fileService.ValidateCertificate(request.CertificateFile);
+                if (certificateError is not null)
+                {
+                    return new ApiResponce<int> { Success = false, Message = certificateError };
+                }
+            }
+            if (await _userManager.FindByEmailAsync(request.Email) is not null)
+            {
+                return new ApiResponce<int> { Success = false, Message = "this Email is already exist" };
+            }
+
+            var user = new ApplicationUser()
+            {
+                UserName = request.UserName,
+                Email = request.Email,
+                FullName = request.FullName,
+                PhoneNumber = request.PhoneNumber,
+                City = request.City,
+                DateOfBirth = request.DateOfBirth,
+                Gender = request.Gender,
+                EmailConfirmed = true
+            };
+            string? certificateFileName = null;
+            Doctor? doctor = null;
+
+            await _unitOfWork.BeginTransactionAsync();
+            try
+            {
+                var result = await _userManager.CreateAsync(user, request.Password);
+                if (!result.Succeeded)
+                {
+                    await _unitOfWork.RollbackAsync();
+                    return new ApiResponce<int>
+                    {
+                        Success = false,
+                        Message = "Failed to create user",
+                        Errors = result.Errors.Select(e => e.Description).ToList()
+                    };
+                }
+                await _userManager.AddToRoleAsync(user, "Doctor");
+                if (request.CertificateFile is not null)
+                {
+                    certificateFileName = await _fileService.SaveCertificateAsync(request.CertificateFile);
+                }
+                doctor = new Doctor
+                {
+                    UserId = user.Id,
+                    Specialization = request.Specialization,
+                    Certificate = certificateFileName ?? string.Empty,
+                    ApprovalStatus = DoctorApprovalStatus.Approved,
+                    ReviewedAt = DateTime.UtcNow,
+                    ReviewedByUserId = adminUserId
+                };
+                await _doctorRepository.Create(doctor);
+                await _unitOfWork.CommitAsync();
+            }
+            catch (Exception ex)
+            {
+                await _unitOfWork.RollbackAsync();
+                // No orphan files
+                if (certificateFileName is not null)
+                {
+                    _fileService.DeleteCertificate(certificateFileName);
+                }
+                _logger.LogError(ex, "Failed to add doctor {Email}", request.Email);
+                return new ApiResponce<int> { Success = false, Message = "Failed to add doctor" };
+            }
+
+            // The password is never sent
+            await SendUserEmailAsync(user, "Doctor account created",
+                "<p>An administrator created a ChatSystem doctor account for you. You can log in with this email. If you don't know your password, use 'Forgot password'.</p>");
+            return new ApiResponce<int> { Success = true, Data = doctor.Id, Message = "Doctor created successfully" };
+        }
+
+        public async Task<ApiResponce<bool>> UpdateDoctorAsync(int doctorId, UpdateDoctorRequest request)
+        {
+            var doctor = await _doctorRepository.GetById(doctorId);
+            if (doctor is null)
+            {
+                return new ApiResponce<bool> { Success = false, Data = false, Message = DoctorNotFoundMessage };
+            }
+            if (request.MaxPatients.HasValue)
+            {
+                if (request.MaxPatients < 1 || request.MaxPatients > 200)
+                {
+                    return new ApiResponce<bool> { Success = false, Data = false, Message = "Max patients must be between 1 and 200." };
+                }
+                if (request.MaxPatients < doctor.ActivePatientsCount)
+                {
+                    return new ApiResponce<bool>
+                    {
+                        Success = false,
+                        Data = false,
+                        Message = $"Max patients cannot be lower than the current number of active patients ({doctor.ActivePatientsCount})."
+                    };
+                }
+                doctor.MaxPatients = request.MaxPatients.Value;
+            }
+            if (request.Specialization is not null)
+            {
+                if (string.IsNullOrWhiteSpace(request.Specialization))
+                {
+                    return new ApiResponce<bool> { Success = false, Data = false, Message = "Specialization cannot be empty." };
+                }
+                doctor.Specialization = request.Specialization.Trim();
+            }
+            if (request.IsAvailable.HasValue)
+            {
+                doctor.IsAvailable = request.IsAvailable.Value;
+            }
+            await _doctorRepository.Update(doctor);
+            return new ApiResponce<bool> { Success = true, Data = true, Message = "Doctor updated successfully" };
+        }
+
         public async Task<ApiResponce<AdminProfileResponse>> GetAdminProfileAsync(string userId , HttpRequest request)
         {
             var admin = await _userManager.FindByIdAsync(userId);

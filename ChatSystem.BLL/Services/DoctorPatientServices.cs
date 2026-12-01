@@ -329,12 +329,13 @@ namespace ChatSystem.BLL.Services
                 int doctorId,
                 int patientId)
         {
-            var doctor = await _doctorRepository.GetById(doctorId);
+            var doctor = await _doctorRepository.GetDoctorProfileAsync(doctorId);
 
             if (doctor == null)
                 return (false, "Doctor does not exist.");
 
-            if (doctor.ApprovalStatus != DoctorApprovalStatus.Approved)
+            if (doctor.ApprovalStatus != DoctorApprovalStatus.Approved ||
+                doctor.User.IsBlocked || doctor.User.IsDeleted)
                 return (false, "Doctor is not available.");
 
             var patient = await _patientRepository.GetById(patientId);

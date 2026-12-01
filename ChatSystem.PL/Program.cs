@@ -14,8 +14,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
 using Microsoft.OpenApi;
 
 var MyAllowSpecificOrigins = "_myAllowSpecificOrigins";
@@ -88,6 +90,32 @@ builder.Services.AddAuthentication(opt =>
     {
         options.Events = new JwtBearerEvents
         {
+            // Blocked or deleted users are rejected immediately (REST and SignalR); the status is cached for 30 seconds
+            OnTokenValidated = async context =>
+            {
+                var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return;
+                }
+
+                var cache = context.HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
+                if (!cache.TryGetValue(UserStatusCache.Key(userId), out bool isOut))
+                {
+                    var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+                    isOut = await db.Users
+                        .AsNoTracking()
+                        .Where(u => u.Id == userId)
+                        .Select(u => u.IsBlocked || u.IsDeleted)
+                        .FirstOrDefaultAsync();
+                    cache.Set(UserStatusCache.Key(userId), isOut, UserStatusCache.Duration);
+                }
+
+                if (isOut)
+                {
+                    context.Fail("The account is blocked or deleted.");
+                }
+            },
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
@@ -149,6 +177,8 @@ builder.Services.AddScoped<INotificationSender,SignalRNotificationSender>();
 builder.Services.AddSignalR();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ChatMessageSender>();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IAdminRepository, AdminRepository>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 
 // AI health analysis (Gemini). ApiKey comes from user-secrets / env var Gemini__ApiKey

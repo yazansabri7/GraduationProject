@@ -30,6 +30,14 @@ namespace ChatSystem.DAL.Repository.Classes
             return doctorPatient;
         }
 
+        public async Task<List<DoctorPatient>> GetActiveLinksForUserAsync(string userId)
+        {
+            return await _context.DoctorPatients
+                .AsNoTracking()
+                .Where(dp => dp.IsActive && (dp.Doctor.UserId == userId || dp.Patient.UserId == userId))
+                .ToListAsync();
+        }
+
         // Atomic: only one caller can deactivate an active link
         public async Task<bool> DeactivateAsync(int doctorId, int patientId, string unlinkedByUserId)
         {

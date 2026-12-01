@@ -64,7 +64,7 @@ namespace ChatSystem.BLL.Services
             try
             {
                 var user = await _userManager.FindByEmailAsync(loginDto.Email);
-                if (user is null)
+                if (user is null || user.IsDeleted)
                 {
                     return new LoginResponse
                     {
@@ -105,6 +105,14 @@ namespace ChatSystem.BLL.Services
                         Success = false,
                         Message = "Invalid email or password",
                         Errors = new List<string>() {result.ToString() }
+                    };
+                }
+                if (user.IsBlocked)
+                {
+                    return new LoginResponse
+                    {
+                        Success = false,
+                        Message = $"Your account has been blocked: {user.BlockReason}"
                     };
                 }
                 var approvalError = await GetDoctorApprovalErrorAsync(user);
@@ -335,7 +343,7 @@ namespace ChatSystem.BLL.Services
         public async Task<ForgetPasswordResponse> ForgetPasswordAsync(ForgetPasswordRequest request)
         {
             var user = await _userManager.FindByEmailAsync(request.Email);
-            if (user is null)
+            if (user is null || user.IsDeleted || user.IsBlocked)
             {
                 return new ForgetPasswordResponse
                 {
@@ -385,7 +393,7 @@ namespace ChatSystem.BLL.Services
         public async Task<ResetPasswordResponse> ResetPasswordAsync(ResetPasswordRequest request)
         {
             var user = await _userManager.FindByEmailAsync(request.Email);
-            if (user is null)
+            if (user is null || user.IsDeleted || user.IsBlocked)
             {
                 return new ResetPasswordResponse
                 {
@@ -644,7 +652,7 @@ namespace ChatSystem.BLL.Services
                 };
             }
             var user = await _userManager.FindByEmailAsync(request.Email);
-            if (user is null)
+            if (user is null || user.IsDeleted || user.IsBlocked)
             {
                 return new RegisterResponse
                 {
@@ -763,7 +771,7 @@ namespace ChatSystem.BLL.Services
             }
             var userName = principal.Identity?.Name;
             var user = await _userManager.Users.FirstOrDefaultAsync(u => u.UserName == userName);
-            if(user is null || user.RefreshToken != RefreshToken || user.RefreshTokenExpiration <= DateTime.UtcNow)
+            if(user is null || user.IsDeleted || user.RefreshToken != RefreshToken || user.RefreshTokenExpiration <= DateTime.UtcNow)
             {
                 return new LoginResponse
                 {
@@ -771,6 +779,14 @@ namespace ChatSystem.BLL.Services
                     Message = "User not found"
                 };
 
+            }
+            if (user.IsBlocked)
+            {
+                return new LoginResponse
+                {
+                    Success = false,
+                    Message = $"Your account has been blocked: {user.BlockReason}"
+                };
             }
             var approvalError = await GetDoctorApprovalErrorAsync(user);
             if (approvalError is not null)

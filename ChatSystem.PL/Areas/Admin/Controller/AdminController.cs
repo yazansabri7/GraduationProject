@@ -2,6 +2,7 @@
 using ChatSystem.BLL.Services;
 using ChatSystem.DAL.Models;
 using ChatSystem.DTO.DtoRequests;
+using ChatSystem.DTO.DtoResponce;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -35,6 +36,92 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             }
 
             return PhysicalFile(response.Data!.FilePath, response.Data.ContentType, response.Data.DownloadName);
+        }
+        // 404 for a missing doctor/user, 400 for everything else
+        private IActionResult ErrorResult<T>(ApiResponce<T> response)
+        {
+            return response.Message == AdminService.DoctorNotFoundMessage || response.Message == AdminService.UserNotFoundMessage
+                ? NotFound(response)
+                : BadRequest(response);
+        }
+        [HttpGet("stats")]
+        public async Task<IActionResult> GetStats()
+        {
+            return Ok(await _adminService.GetStatsAsync());
+        }
+        [HttpGet("users")]
+        public async Task<IActionResult> GetUsers([FromQuery] string? role, [FromQuery] string? search, [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        {
+            var response = await _adminService.GetUsersAsync(role, search, status, page, pageSize, Request);
+            return response.Success ? Ok(response) : ErrorResult(response);
+        }
+        [HttpGet("users/{userId}")]
+        public async Task<IActionResult> GetUserDetails([FromRoute] string userId)
+        {
+            var response = await _adminService.GetUserDetailsAsync(userId, Request);
+            return response.Success ? Ok(response) : ErrorResult(response);
+        }
+        [HttpPost("users/{userId}/block")]
+        public async Task<IActionResult> BlockUser([FromRoute] string userId, [FromBody] UserReasonRequest request)
+        {
+            var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(adminUserId))
+            {
+                return Unauthorized();
+            }
+            var response = await _adminService.BlockUserAsync(userId, adminUserId, request.Reason);
+            return response.Success ? Ok(response) : ErrorResult(response);
+        }
+        [HttpPost("users/{userId}/unblock")]
+        public async Task<IActionResult> UnblockUser([FromRoute] string userId)
+        {
+            var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(adminUserId))
+            {
+                return Unauthorized();
+            }
+            var response = await _adminService.UnblockUserAsync(userId, adminUserId);
+            return response.Success ? Ok(response) : ErrorResult(response);
+        }
+        [HttpDelete("users/{userId}")]
+        public async Task<IActionResult> DeleteUser([FromRoute] string userId, [FromBody] UserReasonRequest request)
+        {
+            var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(adminUserId))
+            {
+                return Unauthorized();
+            }
+            var response = await _adminService.DeleteUserAsync(userId, adminUserId, request.Reason);
+            return response.Success ? Ok(response) : ErrorResult(response);
+        }
+        [HttpPost("users/{userId}/restore")]
+        public async Task<IActionResult> RestoreUser([FromRoute] string userId)
+        {
+            var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(adminUserId))
+            {
+                return Unauthorized();
+            }
+            var response = await _adminService.RestoreUserAsync(userId, adminUserId);
+            return response.Success ? Ok(response) : ErrorResult(response);
+        }
+        [HttpPost("doctors")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> AddDoctor([FromForm] AddDoctorRequest request)
+        {
+            var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(adminUserId))
+            {
+                return Unauthorized();
+            }
+            var response = await _adminService.AddDoctorAsync(request, adminUserId);
+            return response.Success ? Ok(response) : ErrorResult(response);
+        }
+        [HttpPatch("doctors/{doctorId}")]
+        public async Task<IActionResult> UpdateDoctor([FromRoute] int doctorId, [FromBody] UpdateDoctorRequest request)
+        {
+            var response = await _adminService.UpdateDoctorAsync(doctorId, request);
+            return response.Success ? Ok(response) : ErrorResult(response);
         }
         [HttpGet("doctors")]
         public async Task<IActionResult> GetDoctors([FromQuery] DoctorApprovalStatus status = DoctorApprovalStatus.Pending)
