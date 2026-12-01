@@ -105,6 +105,7 @@ builder.Services.AddOpenApi();
 
 // 4. DI / Repositories & Services
 builder.Services.AddScoped<ISeedData, RoleSeedData>();
+builder.Services.Configure<FileUploadOptions>(builder.Configuration.GetSection(FileUploadOptions.SectionName));
 builder.Services.AddScoped<IFileService, FileService>();
 builder.Services.AddScoped<ISeedData, UserSeedData>();
 builder.Services.AddScoped<IJwtService, JwtService>();

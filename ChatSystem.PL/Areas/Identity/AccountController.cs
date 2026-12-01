@@ -18,7 +18,8 @@ namespace ChatSystem.PL.Areas.Identity
         }
 
         [HttpPost("RegisterDoctor")]
-        public async Task<IActionResult> RegisterDoctor([FromBody] RegisterDoctorRequest registerDto)
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> RegisterDoctor([FromForm] RegisterDoctorRequest registerDto)
         {
             var result = await _authService.RegisterDoctor(registerDto , Request);
             if (!result.Success)
@@ -91,7 +92,7 @@ namespace ChatSystem.PL.Areas.Identity
             var response = await _authService.UploadProfilePictureAsync(request.File, userId);
             if(!response.Success)
             {
-                return BadRequest("Failed to upload profile picture");
+                return BadRequest(response);
             }
             return Ok(response);
         }

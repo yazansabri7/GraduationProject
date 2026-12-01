@@ -15,6 +15,8 @@ namespace ChatSystem.BLL.Interfaces
         Task<ApiResponce<DoctorProfileResponse>> GetDoctorProfileAsync(string userId, HttpRequest request);
         Task<ApiResponce<bool>> UpdateDoctorProfileAsync(string userId, UpdateDoctorProfileRequest request);
         Task<ApiResponce<List<PatientResponse>>> GetMyPatient(string userId , HttpRequest request);
+        Task<ApiResponce<CertificateFileResponse>> GetMyCertificateAsync(string userId);
+        Task<ApiResponce<CertificateFileResponse>> GetCertificateByDoctorIdAsync(int doctorId);
         Task<ApiResponce<PatientProfileResponse>> GetPatientDetailsAsync(string doctorUserId,
             int patientId,
             HttpRequest request);

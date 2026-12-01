@@ -119,6 +119,16 @@ namespace ChatSystem.BLL.Services
 
         public async Task<RegisterResponse> RegisterDoctor(RegisterDoctorRequest registerDto , HttpRequest request)
         {
+            // Validate the certificate file first, before creating anything
+            var certificateError = _fileService.ValidateCertificate(registerDto.CertificateFile);
+            if (certificateError is not null)
+            {
+                return new RegisterResponse
+                {
+                    Success = false,
+                    Message = certificateError
+                };
+            }
             if (registerDto.Password != registerDto.ConfirmPassword) {
                 return new RegisterResponse
                 {
@@ -135,6 +145,7 @@ namespace ChatSystem.BLL.Services
                     Message = "this Email is already exist"
                 };
             }
+            string? certificateFileName = null;
             var user=new ApplicationUser()
             {
                 UserName = registerDto.UserName,
@@ -168,11 +179,12 @@ namespace ChatSystem.BLL.Services
 
 
 
+                certificateFileName = await _fileService.SaveCertificateAsync(registerDto.CertificateFile!);
                 var doctor = new Doctor
                 {
                     UserId = user.Id,
                     Specialization = registerDto.Specialization,
-                    Certificate = registerDto.Certificate
+                    Certificate = certificateFileName
                 };
                 await _doctorRepository.Create(doctor);
 
@@ -182,6 +194,9 @@ namespace ChatSystem.BLL.Services
             catch(Exception ex)
             {
                 await _unitOfWork.RollbackAsync();
+                // No orphan files: remove the saved certificate if the registration failed
+                if (certificateFileName is not null)
+                    _fileService.DeleteCertificate(certificateFileName);
                 return new RegisterResponse
                 {
                     Success = false,
@@ -360,7 +375,7 @@ namespace ChatSystem.BLL.Services
         }
 
 
-        public async Task<ApiResponce<bool>> UploadProfilePictureAsync(IFormFile file, string userId)
+        public async Task<ApiResponce<bool>> UploadProfilePictureAsync(IFormFile? file, string userId)
         {
             var user = await _userManager.FindByIdAsync(userId);
 
@@ -373,12 +388,14 @@ namespace ChatSystem.BLL.Services
                 };
             }
 
-            if (file is null || file.Length == 0)
+            // Validate before saving anything: images only + size limit
+            var fileError = await _fileService.ValidateProfilePictureAsync(file);
+            if (fileError is not null)
             {
                 return new ApiResponce<bool>
                 {
                     Success = false,
-                    Message = "File is empty"
+                    Message = fileError
                 };
             }
 
@@ -391,7 +408,7 @@ namespace ChatSystem.BLL.Services
             {
                 // Upload new picture first
                 newPicture = await _fileService.UploadAsync(
-                    file, "ProfilePictures");
+                    file!, "ProfilePictures");
 
                 if (string.IsNullOrEmpty(newPicture))
                 {

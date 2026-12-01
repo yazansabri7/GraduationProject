@@ -19,6 +19,24 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             _doctorServices = doctorServices;
         }
 
+        [HttpGet("certificate")]
+        public async Task<IActionResult> DownloadMyCertificate()
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized();
+            }
+
+            var response = await _doctorServices.GetMyCertificateAsync(userId);
+            if (!response.Success)
+            {
+                return NotFound(response);
+            }
+
+            return PhysicalFile(response.Data!.FilePath, response.Data.ContentType, response.Data.DownloadName);
+        }
+
         [HttpGet("MyPatients")]
         public async Task<IActionResult> GetMyPatients()
         {

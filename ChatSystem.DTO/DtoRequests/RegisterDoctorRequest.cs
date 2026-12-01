@@ -1,4 +1,5 @@
 ﻿using ChatSystem.DAL.Models;
+using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -16,7 +17,7 @@ namespace ChatSystem.DTO.DtoRequests
         public string Password { get; set; }
         public string ConfirmPassword { get; set; }
         public string Specialization { get; set; }
-        public string Certificate { get; set; }
+        public IFormFile? CertificateFile { get; set; }
         public DateTime? DateOfBirth { get; set; }
         [JsonConverter(typeof(JsonStringEnumConverter))]
         public Gender Gender { get; set; }
