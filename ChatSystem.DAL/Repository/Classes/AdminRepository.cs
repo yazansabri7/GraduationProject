@@ -197,6 +197,14 @@ namespace ChatSystem.DAL.Repository.Classes
             _context.AuditLogs.Add(log);
         }
 
+        public void DiscardPendingAuditLogs()
+        {
+            foreach (var entry in _context.ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+        }
+
         public async Task<(List<AuditLog> Items, int TotalCount)> GetAuditLogsAsync(
             string? action, string? actorUserId, string? targetUserId, string? search,
             DateTime? from, DateTime? to, int page, int pageSize)

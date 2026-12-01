@@ -254,6 +254,8 @@ namespace ChatSystem.BLL.Services
                     doctorId,
                     patientId);
 
+                _auditService.Discard();
+
                 try
                 {
                     await _unitOfWork.RollbackAsync();

@@ -21,6 +21,8 @@ namespace ChatSystem.BLL.Services
             _httpContextAccessor = httpContextAccessor;
         }
 
+        public void Discard() => _adminRepository.DiscardPendingAuditLogs();
+
         public async Task LogAsync(string action, string? targetUserId = null, string? entityType = null,
             string? entityId = null, string? reason = null, object? changes = null)
         {

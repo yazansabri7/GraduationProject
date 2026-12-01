@@ -16,6 +16,9 @@ namespace ChatSystem.DAL.Repository.Interfaces
         // Only adds to the DbContext (saved together with the action itself)
         void AddAuditLog(AuditLog log);
 
+        // Detaches the audit rows that were added but not saved (the action failed)
+        void DiscardPendingAuditLogs();
+
         Task<(List<AuditLog> Items, int TotalCount)> GetAuditLogsAsync(
             string? action, string? actorUserId, string? targetUserId, string? search,
             DateTime? from, DateTime? to, int page, int pageSize);

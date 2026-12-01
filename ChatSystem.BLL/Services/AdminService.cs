@@ -366,6 +366,19 @@ namespace ChatSystem.BLL.Services
             }
         }
 
+        // The user update failed after the audit row was added: the row is discarded, nothing is logged
+        private ApiResponce<bool> UpdateFailed(IdentityResult result)
+        {
+            _auditService.Discard();
+            return new ApiResponce<bool>
+            {
+                Success = false,
+                Data = false,
+                Message = "Failed to update the user.",
+                Errors = result.Errors.Select(e => e.Description).ToList()
+            };
+        }
+
         private static string? ValidateReason(string? reason)
         {
             reason = reason?.Trim() ?? string.Empty;
@@ -396,7 +409,11 @@ namespace ChatSystem.BLL.Services
             user.RefreshToken = null;
             user.RefreshTokenExpiration = null;
             await _auditService.LogAsync(AuditActions.UserBlocked, user.Id, reason: reason);
-            await _userManager.UpdateAsync(user);
+            var updateResult = await _userManager.UpdateAsync(user);
+            if (!updateResult.Succeeded)
+            {
+                return UpdateFailed(updateResult);
+            }
             await _userManager.UpdateSecurityStampAsync(user);
             _cache.Remove(UserStatusCache.Key(user.Id));
 
@@ -421,7 +438,11 @@ namespace ChatSystem.BLL.Services
             user.BlockedAt = null;
             user.BlockedByUserId = null;
             await _auditService.LogAsync(AuditActions.UserUnblocked, user.Id);
-            await _userManager.UpdateAsync(user);
+            var updateResult = await _userManager.UpdateAsync(user);
+            if (!updateResult.Succeeded)
+            {
+                return UpdateFailed(updateResult);
+            }
             _cache.Remove(UserStatusCache.Key(user.Id));
 
             await SendUserEmailAsync(user, EmailTemplates.AccountUnblocked(user.FullName, LoginUrl));
@@ -453,7 +474,11 @@ namespace ChatSystem.BLL.Services
             user.RefreshToken = null;
             user.RefreshTokenExpiration = null;
             await _auditService.LogAsync(AuditActions.UserDeleted, user.Id, reason: reason);
-            await _userManager.UpdateAsync(user);
+            var updateResult = await _userManager.UpdateAsync(user);
+            if (!updateResult.Succeeded)
+            {
+                return UpdateFailed(updateResult);
+            }
             await _userManager.UpdateSecurityStampAsync(user);
             _cache.Remove(UserStatusCache.Key(user.Id));
 
@@ -486,7 +511,11 @@ namespace ChatSystem.BLL.Services
             user.DeletedAt = null;
             user.DeletedByUserId = null;
             await _auditService.LogAsync(AuditActions.UserRestored, user.Id);
-            await _userManager.UpdateAsync(user);
+            var updateResult = await _userManager.UpdateAsync(user);
+            if (!updateResult.Succeeded)
+            {
+                return UpdateFailed(updateResult);
+            }
             _cache.Remove(UserStatusCache.Key(user.Id));
 
             await SendUserEmailAsync(user, EmailTemplates.AccountRestored(user.FullName, LoginUrl));
@@ -557,6 +586,7 @@ namespace ChatSystem.BLL.Services
             }
             catch (Exception ex)
             {
+                _auditService.Discard();
                 await _unitOfWork.RollbackAsync();
                 // No orphan files
                 if (certificateFileName is not null)

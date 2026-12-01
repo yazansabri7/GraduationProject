@@ -19,5 +19,8 @@ namespace ChatSystem.BLL.Interfaces
         // Only adds the row to the DbContext: it is saved by the same SaveChanges as the action itself
         Task LogAsync(string action, string? targetUserId = null, string? entityType = null,
             string? entityId = null, string? reason = null, object? changes = null);
+
+        // The action failed: pending audit rows must never be saved by a later SaveChanges
+        void Discard();
     }
 }
