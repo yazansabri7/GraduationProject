@@ -3,6 +3,7 @@ using ChatSystem.DTO.DtoRequests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 
 namespace ChatSystem.PL.Areas.Identity
@@ -18,6 +19,7 @@ namespace ChatSystem.PL.Areas.Identity
         }
 
         [HttpPost("RegisterDoctor")]
+        [EnableRateLimiting("auth")]
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> RegisterDoctor([FromForm] RegisterDoctorRequest registerDto)
         {
@@ -29,6 +31,7 @@ namespace ChatSystem.PL.Areas.Identity
             return Ok(result);
         }
         [HttpPost("ResubmitDoctorCertificate")]
+        [EnableRateLimiting("auth")]
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> ResubmitDoctorCertificate([FromForm] ResubmitDoctorCertificateRequest request)
         {
@@ -40,6 +43,7 @@ namespace ChatSystem.PL.Areas.Identity
             return Ok(result);
         }
         [HttpPost("ResendConfirmationEmail")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> ResendConfirmationEmail([FromBody] ResendConfirmationEmailRequest request)
         {
             var result = await _authService.ResendConfirmationEmailAsync(request, Request);
@@ -66,6 +70,7 @@ namespace ChatSystem.PL.Areas.Identity
             return Ok(result);
         }
         [HttpPost("Login")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> Login([FromBody] LoginRequest loginDto)
         {
             var result = await _authService.Login(loginDto);
@@ -87,6 +92,7 @@ namespace ChatSystem.PL.Areas.Identity
         }
 
         [HttpPost("RegisterPatient")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> RegisterPatient([FromBody] RegisterPatientRequest registerDto)
         {
             var result = await _authService.RegisterPatient(registerDto, Request);
@@ -97,6 +103,7 @@ namespace ChatSystem.PL.Areas.Identity
             return Ok(result);
         }
         [HttpPost("SendCode")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> SendCode([FromBody] ForgetPasswordRequest request)
         {
             var result = await _authService.ForgetPasswordAsync(request);
@@ -108,6 +115,7 @@ namespace ChatSystem.PL.Areas.Identity
         }
 
         [HttpPatch("ResetPassword")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
         {
             var result = await _authService.ResetPasswordAsync(request);
@@ -150,6 +158,7 @@ namespace ChatSystem.PL.Areas.Identity
             return Ok(response);
         }
         [HttpPatch("RefreshToken")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> RefreshToken([FromBody] TokenApiRequest request)
         {
             var response = await _authService.RefreshTokenAsync(request);

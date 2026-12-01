@@ -11,14 +11,16 @@ namespace ChatSystem.PL.Hubs
     public class ChatHub:Hub
     {
         private readonly UserConnectionTracker _connectionTracker;
+        private readonly MessageRateLimiter _messageRateLimiter;
         private readonly IMessageServices _messageServices;
         private readonly IDoctorServices _doctorServices;
         private readonly IPatientServices _patientServices;
         private readonly IChatServices _chatServices;
         private readonly ChatMessageSender _messageSender;
-        public ChatHub(IMessageServices messageServices,IDoctorServices doctorServices,IPatientServices patientServices, IChatServices chatServices, ChatMessageSender messageSender, UserConnectionTracker connectionTracker)
+        public ChatHub(IMessageServices messageServices,IDoctorServices doctorServices,IPatientServices patientServices, IChatServices chatServices, ChatMessageSender messageSender, UserConnectionTracker connectionTracker, MessageRateLimiter messageRateLimiter)
         {
             _connectionTracker = connectionTracker;
+            _messageRateLimiter = messageRateLimiter;
             _messageSender = messageSender;
             _messageServices = messageServices;
             _doctorServices = doctorServices;
@@ -33,6 +35,11 @@ namespace ChatSystem.PL.Hubs
             if (string.IsNullOrEmpty(userId))
             {
                 throw new HubException("User is not authenticated.");
+            }
+
+            if (!_messageRateLimiter.TryAcquire(userId))
+            {
+                throw new HubException("Too many requests. Please try again later.");
             }
 
             // 2. الإرسال والتنبيهات مشتركة مع الـ REST controllers

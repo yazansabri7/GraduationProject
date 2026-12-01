@@ -7,10 +7,9 @@ namespace ChatSystem.DTO.DtoRequests
 {
     public class UpdatePatientProfileRequest : BaseProfileRequest
     {
-        [Range(1, 300)]
+        [Range(50, 250, ErrorMessage = "Height must be between 50 and 250 cm.")]
         public double? Height { get; set; }
-
-        [Range(1, 500)]
+        [Range(2, 400, ErrorMessage = "Weight must be between 2 and 400 kg.")]
         public double? Weight { get; set; }
     }
 }

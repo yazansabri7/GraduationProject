@@ -3,6 +3,7 @@ using ChatSystem.DTO.DtoResponce;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 
 namespace ChatSystem.PL.Areas.Common
@@ -23,6 +24,7 @@ namespace ChatSystem.PL.Areas.Common
         }
 
         [HttpPost("my/analyze")]
+        [EnableRateLimiting("ai")]
         [Authorize(Roles = "Patient")]
         public async Task<IActionResult> AnalyzeMyReadings([FromQuery] bool force = false)
         {
@@ -76,6 +78,7 @@ namespace ChatSystem.PL.Areas.Common
         }
 
         [HttpPost("patient/{patientId}/analyze")]
+        [EnableRateLimiting("ai")]
         [Authorize(Roles = "Doctor")]
         public async Task<IActionResult> AnalyzePatient(
             [FromRoute] int patientId,

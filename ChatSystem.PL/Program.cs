@@ -11,6 +11,9 @@ using ChatSystem.DAL.Utils;
 using ChatSystem.PL.Hubs;
 using Mapster;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +42,60 @@ builder.Services.AddCors(options =>
 
 // Add services to the container.
 builder.Services.AddControllers();
+
+// Validation errors use the project's response shape
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        // One message per invalid field; a body that cannot be parsed never exposes parser details
+        // (the JSON parser reports its problems under "$" or "$.Field")
+        var invalid = context.ModelState.Where(entry => entry.Value?.Errors.Count > 0).ToList();
+        var parseErrors = invalid.Where(entry => entry.Key.StartsWith("$")).ToList();
+        var errors = parseErrors.Count > 0
+            ? parseErrors.Select(entry => entry.Key == "$"
+                ? "The request body is not valid JSON."
+                : $"The value of '{entry.Key.Substring(2)}' is not valid.").ToList()
+            : invalid.Select(entry =>
+            {
+                var error = entry.Value!.Errors[0];
+                return error.Exception != null || string.IsNullOrWhiteSpace(error.ErrorMessage)
+                    ? $"The value of '{entry.Key}' is not valid."
+                    : error.ErrorMessage;
+            }).ToList();
+
+        return new BadRequestObjectResult(new { success = false, message = "Validation failed", errors });
+    };
+});
+
+// Rate limiting (numbers come from the "RateLimiting" section of appsettings.json)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { success = false, message = "Too many requests. Please try again later." },
+            cancellationToken);
+    };
+
+    FixedWindowRateLimiterOptions Window(string name, int defaultLimit) => new()
+    {
+        PermitLimit = builder.Configuration.GetValue($"RateLimiting:{name}:PermitLimit", defaultLimit),
+        Window = TimeSpan.FromSeconds(builder.Configuration.GetValue($"RateLimiting:{name}:WindowSeconds", 60)),
+        QueueLimit = 0
+    };
+
+    // Per client IP (login, registration, password reset, ...)
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => Window("Auth", 10)));
+    // Per user
+    options.AddPolicy("ai", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => Window("Ai", 5)));
+    options.AddPolicy("messages", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => Window("Messages", 30)));
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -190,6 +247,7 @@ builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<INotificationSender,SignalRNotificationSender>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<UserConnectionTracker>();
+builder.Services.AddSingleton<MessageRateLimiter>();
 builder.Services.AddScoped<IForceLogoutSender, SignalRForceLogoutSender>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ChatMessageSender>();
@@ -234,13 +292,35 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+// Unexpected errors are logged and never shown to the client
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    if (exception != null)
+    {
+        context.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("GlobalExceptionHandler")
+            .LogError(exception, "Unhandled exception. TraceId: {TraceId}", context.TraceIdentifier);
+    }
+
+    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    await context.Response.WriteAsJsonAsync(new
+    {
+        success = false,
+        message = "An unexpected error occurred. Please try again.",
+        traceId = context.TraceIdentifier
+    });
+}));
+
 app.UseHttpsRedirection();
+app.UseRouting();
 app.UseCors(MyAllowSpecificOrigins);
 
 app.UseStaticFiles();
 // Authentication must come BEFORE Authorization
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // Seed Data
 using (var scope = app.Services.CreateScope())

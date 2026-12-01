@@ -21,14 +21,14 @@ namespace ChatSystem.PL.Areas.Patient.Controller
         }
         [HttpGet("my")]
         [Authorize(Roles = "Patient")]
-        public async Task<IActionResult> GetReadings()
+        public async Task<IActionResult> GetReadings([FromQuery] int page = 1, [FromQuery] int pageSize = 50)
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
                 return Unauthorized();
             }
-            var result = await _readingService.GetReadingsAsync(userId);
+            var result = await _readingService.GetReadingsAsync(userId, page, pageSize);
             if (!result.Success)
             {
                 return BadRequest(result);
@@ -88,14 +88,14 @@ namespace ChatSystem.PL.Areas.Patient.Controller
         }
         [HttpGet("patient/{patientId}")]
         [Authorize(Roles = "Doctor")]
-        public async Task<IActionResult> GetReadingForDoctor([FromRoute] int patientId)
+        public async Task<IActionResult> GetReadingForDoctor([FromRoute] int patientId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50)
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
                 return Unauthorized(new { Message = "Unauthorized" });
             }
-            var result = await _readingService.GetReadingForDoctorAsync(patientId, userId);
+            var result = await _readingService.GetReadingForDoctorAsync(patientId, userId, page, pageSize);
             if (!result.Success)
             {
                 return BadRequest(result);

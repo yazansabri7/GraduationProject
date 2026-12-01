@@ -6,6 +6,7 @@ using ChatSystem.DAL.Transaction.Interface;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.DTO.DtoResponce;
 using Mapster;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -21,6 +22,7 @@ namespace ChatSystem.BLL.Services
         private readonly IDoctorRepository _doctorRepository;
         private readonly INotificationService _notificationService;
         private readonly IDoctorPatientRepository _doctorPatientRepository;
+        private readonly ILogger<MessageServices> _logger;
 
         public MessageServices(
             IChatRepository chatRepository,
@@ -29,8 +31,10 @@ namespace ChatSystem.BLL.Services
             IDoctorRepository doctorRepository,
             INotificationService notificationService,
             IDoctorPatientRepository doctorPatientRepository,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            ILogger<MessageServices> logger)
         {
+            _logger = logger;
             _doctorPatientRepository = doctorPatientRepository;
             _chatRepository = chatRepository;
             _messageRepository = messageRepository;
@@ -134,10 +138,11 @@ namespace ChatSystem.BLL.Services
             catch (Exception ex)
             {
                 await _unitOfWork.RollbackAsync();
+                _logger.LogError(ex, "Failed to send a message in chat {ChatId}", chatId);
                 return new ApiResponce<MessageResponce>
                 {
                     Success = false,
-                    Message = $"An error occurred while sending the message: {ex.Message}"
+                    Message = "An error occurred while sending the message."
                 };
             }
         }

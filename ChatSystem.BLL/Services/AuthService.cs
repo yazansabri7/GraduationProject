@@ -33,6 +33,7 @@ namespace ChatSystem.BLL.Services
         private readonly ILogger<AuthService> _logger;
 
         private const int ResetCodeExpirationMinutes = 10;
+        private const string ResetCodeSentMessage = "If an account with this email exists, we sent a reset code.";
         private const int ResetCodeResendSeconds = 60;
         private const int ConfirmationEmailResendSeconds = 60;
         private const int MaxResetCodesPerWindow = 5;
@@ -138,14 +139,14 @@ namespace ChatSystem.BLL.Services
                     RefreshToken = refreshToken
                 };
             }
-            catch (Exception ex) 
-            { 
-               return new LoginResponse
-               {
-                   Success = false,
-                   Message = "Login failed",
-                   Errors = new List<string> { ex.Message }
-               };
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Login failed for {Email}", loginDto.Email);
+                return new LoginResponse
+                {
+                    Success = false,
+                    Message = "Login failed"
+                };
             }
         }
 
@@ -204,15 +205,17 @@ namespace ChatSystem.BLL.Services
                         Errors = result.Errors.Select(e => e.Description).ToList()
                     };
                 }
-                await _userManager.AddToRoleAsync(user, "Doctor");
-                var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-                token = Uri.EscapeDataString(token);
-                var emailUrl = $"{request.Scheme}://{request.Host}/api/Account/ConfirmEmail?&token={token}&userId={user.Id}";
-                await SendEmailAsync(user, EmailTemplates.DoctorRegistered(user.FullName, emailUrl));
-                user.ConfirmationEmailLastSentAt = DateTime.UtcNow;
-                await _userManager.UpdateAsync(user);
-
-
+                var roleResult = await _userManager.AddToRoleAsync(user, "Doctor");
+                if (!roleResult.Succeeded)
+                {
+                    await _unitOfWork.RollbackAsync();
+                    return new RegisterResponse
+                    {
+                        Success = false,
+                        Message = "Failed to assign the doctor role",
+                        Errors = roleResult.Errors.Select(e => e.Description).ToList()
+                    };
+                }
 
                 certificateFileName = await _fileService.SaveCertificateAsync(registerDto.CertificateFile!);
                 doctor = new Doctor
@@ -233,13 +236,16 @@ namespace ChatSystem.BLL.Services
                 // No orphan files: remove the saved certificate if the registration failed
                 if (certificateFileName is not null)
                     _fileService.DeleteCertificate(certificateFileName);
+                _logger.LogError(ex, "Failed to register doctor {Email}", registerDto.Email);
                 return new RegisterResponse
                 {
                     Success = false,
-                    Message = "Failed to register doctor",
-                    Errors = new List<string> { ex.Message }
+                    Message = "Failed to register doctor"
                 };
             }
+            // The account is committed: an email failure can no longer fail the registration (ResendConfirmationEmail exists)
+            _logger.LogInformation("Doctor {UserId} registered and committed", user.Id);
+            await SendConfirmationEmailAsync(user, request, isDoctor: true);
             await NotifyAdminsAsync(
                 user.Id,
                 "New doctor registration",
@@ -296,13 +302,17 @@ namespace ChatSystem.BLL.Services
                         Errors = result.Errors.Select(e => e.Description).ToList()
                     };
                 }
-                await _userManager.AddToRoleAsync(user, "Patient");
-                var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-                token = Uri.EscapeDataString(token);
-                var emailUrl = $"{request.Scheme}://{request.Host}/api/Account/ConfirmEmail?&token={token}&userId={user.Id}";
-                await SendEmailAsync(user, EmailTemplates.PatientWelcome(user.FullName, emailUrl));
-                user.ConfirmationEmailLastSentAt = DateTime.UtcNow;
-                await _userManager.UpdateAsync(user);
+                var roleResult = await _userManager.AddToRoleAsync(user, "Patient");
+                if (!roleResult.Succeeded)
+                {
+                    await _unitOfWork.RollbackAsync();
+                    return new RegisterResponse
+                    {
+                        Success = false,
+                        Message = "Failed to assign the patient role",
+                        Errors = roleResult.Errors.Select(e => e.Description).ToList()
+                    };
+                }
                 var patient = new Patient
                 {
                     UserId = user.Id,
@@ -316,13 +326,16 @@ namespace ChatSystem.BLL.Services
             catch (Exception ex)
             {
                 await _unitOfWork.RollbackAsync();
+                _logger.LogError(ex, "Failed to register patient {Email}", registerPatientDto.Email);
                 return new RegisterResponse
                 {
                     Success = false,
-                    Message = "Failed to register patient",
-                    Errors = new List<string> { ex.Message }
+                    Message = "Failed to register patient"
                 };
             }
+            // The account is committed: an email failure can no longer fail the registration (ResendConfirmationEmail exists)
+            _logger.LogInformation("Patient {UserId} registered and committed", user.Id);
+            await SendConfirmationEmailAsync(user, request, isDoctor: false);
             return new RegisterResponse
             {
                 Success = true,
@@ -352,8 +365,8 @@ namespace ChatSystem.BLL.Services
             {
                 return new ForgetPasswordResponse
                 {
-                    Success = false,
-                    Message = "Email not found"
+                    Success = true,
+                    Message = ResetCodeSentMessage
                 };
             }
             var now = DateTime.UtcNow;
@@ -412,7 +425,7 @@ namespace ChatSystem.BLL.Services
             return new ForgetPasswordResponse
             {
                 Success = true,
-                Message = "Reset password code sent successfully to your Email"
+                Message = ResetCodeSentMessage
             };
         }
         public async Task<ResetPasswordResponse> ResetPasswordAsync(ResetPasswordRequest request)
@@ -423,7 +436,7 @@ namespace ChatSystem.BLL.Services
                 return new ResetPasswordResponse
                 {
                     Success = false,
-                    Message = "Email not found"
+                    Message = "Invalid or expired code. Please request a new code."
                 };
             }
             else if (string.IsNullOrEmpty(user.CodeResetPassword) ||
@@ -620,6 +633,32 @@ namespace ChatSystem.BLL.Services
                 Message = "Profile picture deleted successfully"
             };
         }
+        // Token + email + throttle timestamp; returns whether the email was sent (never throws)
+        private async Task<bool> SendConfirmationEmailAsync(ApplicationUser user, HttpRequest request, bool isDoctor)
+        {
+            try
+            {
+                var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+                token = Uri.EscapeDataString(token);
+                var emailUrl = $"{request.Scheme}://{request.Host}/api/Account/ConfirmEmail?&token={token}&userId={user.Id}";
+                var email = isDoctor
+                    ? EmailTemplates.DoctorRegistered(user.FullName, emailUrl)
+                    : EmailTemplates.PatientWelcome(user.FullName, emailUrl);
+                if (!await SendEmailAsync(user, email))
+                {
+                    return false;
+                }
+                user.ConfirmationEmailLastSentAt = DateTime.UtcNow;
+                await _userManager.UpdateAsync(user);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Confirmation email for user {UserId} failed", user.Id);
+                return false;
+            }
+        }
+
         public async Task<RegisterResponse> ResendConfirmationEmailAsync(ResendConfirmationEmailRequest request, HttpRequest httpRequest)
         {
             var user = await _userManager.FindByEmailAsync(request.Email);
@@ -650,13 +689,7 @@ namespace ChatSystem.BLL.Services
                 };
             }
 
-            var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-            token = Uri.EscapeDataString(token);
-            var emailUrl = $"{httpRequest.Scheme}://{httpRequest.Host}/api/Account/ConfirmEmail?&token={token}&userId={user.Id}";
-            var email = await _userManager.IsInRoleAsync(user, "Doctor")
-                ? EmailTemplates.DoctorRegistered(user.FullName, emailUrl)
-                : EmailTemplates.PatientWelcome(user.FullName, emailUrl);
-            if (!await SendEmailAsync(user, email))
+            if (!await SendConfirmationEmailAsync(user, httpRequest, await _userManager.IsInRoleAsync(user, "Doctor")))
             {
                 return new RegisterResponse
                 {
@@ -664,8 +697,6 @@ namespace ChatSystem.BLL.Services
                     Message = "We couldn't send the email right now. Please try again in a few minutes."
                 };
             }
-            user.ConfirmationEmailLastSentAt = DateTime.UtcNow;
-            await _userManager.UpdateAsync(user);
             return new RegisterResponse
             {
                 Success = true,
@@ -804,12 +835,12 @@ namespace ChatSystem.BLL.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Failed to resubmit the certificate of doctor {DoctorId}", doctor.Id);
                 _fileService.DeleteCertificate(newCertificate);
                 return new RegisterResponse
                 {
                     Success = false,
-                    Message = "Failed to resubmit the certificate",
-                    Errors = new List<string> { ex.Message }
+                    Message = "Failed to resubmit the certificate"
                 };
             }
             // The old file is no longer needed (old values such as "MBBS" are not files, so nothing is deleted)
