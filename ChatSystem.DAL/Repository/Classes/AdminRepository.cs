@@ -146,6 +146,8 @@ namespace ChatSystem.DAL.Repository.Classes
                 details.MaxPatients = doctor.MaxPatients;
                 details.Certificate = doctor.Certificate;
                 details.RejectionReason = doctor.RejectionReason;
+                details.ReviewedByName = doctor.ReviewedByUserId == null ? null : await _context.Users
+                    .Where(u => u.Id == doctor.ReviewedByUserId).Select(u => u.FullName).FirstOrDefaultAsync();
             }
 
             var patient = await _context.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == userId);
@@ -179,7 +181,64 @@ namespace ChatSystem.DAL.Repository.Classes
                 }
             }
 
+            details.RecentAuditLogs = await _context.AuditLogs
+                .AsNoTracking()
+                .Where(a => a.TargetUserId == userId)
+                .OrderByDescending(a => a.CreatedAt)
+                .ThenByDescending(a => a.Id)
+                .Take(10)
+                .ToListAsync();
+
             return details;
+        }
+
+        public void AddAuditLog(AuditLog log)
+        {
+            _context.AuditLogs.Add(log);
+        }
+
+        public void DiscardPendingAuditLogs()
+        {
+            foreach (var entry in _context.ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+        }
+
+        public async Task<(List<AuditLog> Items, int TotalCount)> GetAuditLogsAsync(
+            string? action, string? actorUserId, string? targetUserId, string? search,
+            DateTime? from, DateTime? to, int page, int pageSize)
+        {
+            var query = _context.AuditLogs.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(action)) query = query.Where(a => a.Action == action);
+            if (!string.IsNullOrWhiteSpace(actorUserId)) query = query.Where(a => a.ActorUserId == actorUserId);
+            if (!string.IsNullOrWhiteSpace(targetUserId)) query = query.Where(a => a.TargetUserId == targetUserId);
+            if (from.HasValue) query = query.Where(a => a.CreatedAt >= from.Value);
+            if (to.HasValue) query = query.Where(a => a.CreatedAt <= to.Value);
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLower();
+                query = query.Where(a => a.ActorName.ToLower().Contains(term) ||
+                    (a.TargetName != null && a.TargetName.ToLower().Contains(term)));
+            }
+
+            var totalCount = await query.CountAsync();
+            var items = await query
+                .OrderByDescending(a => a.CreatedAt)
+                .ThenByDescending(a => a.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+            return (items, totalCount);
+        }
+
+        public async Task<Dictionary<string, string>> GetFullNamesAsync(IEnumerable<string> userIds)
+        {
+            var ids = userIds.Distinct().ToList();
+            return await _context.Users.AsNoTracking()
+                .Where(u => ids.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.FullName);
         }
     }
 }

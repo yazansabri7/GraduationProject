@@ -24,5 +24,7 @@ namespace ChatSystem.BLL.Interfaces
         Task<ApiResponce<bool>> RestoreUserAsync(string userId, string adminUserId);
         Task<ApiResponce<int>> AddDoctorAsync(AddDoctorRequest request, string adminUserId);
         Task<ApiResponce<bool>> UpdateDoctorAsync(int doctorId, UpdateDoctorRequest request);
+        Task<ApiResponce<AuditLogPageResponse>> GetAuditLogsAsync(string? action, string? actorUserId, string? targetUserId, string? search, DateTime? from, DateTime? to, int page, int pageSize);
+        Task LogCertificateDownloadAsync(int doctorId);
     }
 }

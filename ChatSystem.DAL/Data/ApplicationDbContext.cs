@@ -44,6 +44,7 @@ namespace ChatSystem.DAL.Data
         public DbSet<GlucoseReading> GlucoseReadings { get; set; }
         public DbSet<Medication> Medications { get; set; }
         public DbSet<Alert> Alerts { get; set; }
+        public DbSet<AuditLog> AuditLogs { get; set; }
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options , 
             IHttpContextAccessor httpContextAccessor) : base(options)
         {
@@ -167,6 +168,27 @@ namespace ChatSystem.DAL.Data
                 entity.Property(a => a.DetailsJson).HasColumnType("nvarchar(max)");
 
                 entity.HasIndex(a => new { a.PatientId, a.CreatedAt });
+            });
+
+            // Append-only, no foreign keys to Users
+            builder.Entity<AuditLog>(entity =>
+            {
+                entity.ToTable("AuditLogs");
+                entity.Property(a => a.ActorUserId).HasMaxLength(450).IsRequired();
+                entity.Property(a => a.ActorName).HasMaxLength(200).IsRequired();
+                entity.Property(a => a.Action).HasMaxLength(50).IsRequired();
+                entity.Property(a => a.TargetUserId).HasMaxLength(450);
+                entity.Property(a => a.TargetName).HasMaxLength(200);
+                entity.Property(a => a.EntityType).HasMaxLength(50);
+                entity.Property(a => a.EntityId).HasMaxLength(50);
+                entity.Property(a => a.Reason).HasMaxLength(500);
+                entity.Property(a => a.ChangesJson).HasColumnType("nvarchar(max)");
+                entity.Property(a => a.IpAddress).HasMaxLength(64);
+
+                entity.HasIndex(a => a.CreatedAt).IsDescending(true);
+                entity.HasIndex(a => new { a.TargetUserId, a.CreatedAt });
+                entity.HasIndex(a => new { a.ActorUserId, a.CreatedAt });
+                entity.HasIndex(a => new { a.Action, a.CreatedAt });
             });
 
         }

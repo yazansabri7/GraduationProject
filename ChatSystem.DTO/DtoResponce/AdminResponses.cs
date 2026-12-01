@@ -65,6 +65,32 @@
         public int? MaxPatients { get; set; }
         public bool? HasCertificate { get; set; }
         public string? RejectionReason { get; set; }
+        public string? ReviewedByName { get; set; }
+        public List<AuditLogResponse> RecentAuditLogs { get; set; } = new();
+    }
+
+    public class AuditLogResponse
+    {
+        public long Id { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string ActorUserId { get; set; } = string.Empty;
+        public string ActorName { get; set; } = string.Empty;
+        public string Action { get; set; } = string.Empty;
+        public string? TargetUserId { get; set; }
+        public string? TargetName { get; set; }
+        public string? EntityType { get; set; }
+        public string? EntityId { get; set; }
+        public string? Reason { get; set; }
+        public System.Text.Json.JsonElement? Changes { get; set; }
+        public string? IpAddress { get; set; }
+    }
+
+    public class AuditLogPageResponse
+    {
+        public List<AuditLogResponse> Items { get; set; } = new();
+        public int TotalCount { get; set; }
+        public int Page { get; set; }
+        public int PageSize { get; set; }
     }
 
     public class AdminUserPageResponse

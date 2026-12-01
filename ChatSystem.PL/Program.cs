@@ -99,16 +99,29 @@ builder.Services.AddAuthentication(opt =>
                     return;
                 }
 
-                var cache = context.HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
-                if (!cache.TryGetValue(UserStatusCache.Key(userId), out bool isOut))
+                // A transient or database error must not reject the request: it is logged, nothing is cached,
+                // and only a user who is really blocked or deleted fails
+                bool isOut;
+                try
                 {
-                    var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
-                    isOut = await db.Users
-                        .AsNoTracking()
-                        .Where(u => u.Id == userId)
-                        .Select(u => u.IsBlocked || u.IsDeleted)
-                        .FirstOrDefaultAsync();
-                    cache.Set(UserStatusCache.Key(userId), isOut, UserStatusCache.Duration);
+                    var cache = context.HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
+                    if (!cache.TryGetValue(UserStatusCache.Key(userId), out isOut))
+                    {
+                        var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+                        isOut = await db.Users
+                            .AsNoTracking()
+                            .Where(u => u.Id == userId)
+                            .Select(u => u.IsBlocked || u.IsDeleted)
+                            .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+                        cache.Set(UserStatusCache.Key(userId), isOut, UserStatusCache.Duration);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                        .CreateLogger("JwtUserStatus")
+                        .LogWarning(ex, "User status check failed for user {UserId}; the request continues", userId);
+                    return;
                 }
 
                 if (isOut)
@@ -183,6 +196,7 @@ builder.Services.AddScoped<ChatMessageSender>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IAdminRepository, AdminRepository>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<IAuditService, AuditService>();
 
 // AI health analysis (Gemini). ApiKey comes from user-secrets / env var Gemini__ApiKey
 builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection(GeminiOptions.SectionName));

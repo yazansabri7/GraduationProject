@@ -35,6 +35,7 @@ namespace ChatSystem.PL.Areas.Admin.Controller
                 return NotFound(response);
             }
 
+            await _adminService.LogCertificateDownloadAsync(doctorId);
             return PhysicalFile(response.Data!.FilePath, response.Data.ContentType, response.Data.DownloadName);
         }
         // 404 for a missing doctor/user, 400 for everything else
@@ -53,6 +54,12 @@ namespace ChatSystem.PL.Areas.Admin.Controller
         public async Task<IActionResult> GetUsers([FromQuery] string? role, [FromQuery] string? search, [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
         {
             var response = await _adminService.GetUsersAsync(role, search, status, page, pageSize, Request);
+            return response.Success ? Ok(response) : ErrorResult(response);
+        }
+        [HttpGet("audit-logs")]
+        public async Task<IActionResult> GetAuditLogs([FromQuery] string? action, [FromQuery] string? actorUserId, [FromQuery] string? targetUserId, [FromQuery] string? search, [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        {
+            var response = await _adminService.GetAuditLogsAsync(action, actorUserId, targetUserId, search, from, to, page, pageSize);
             return response.Success ? Ok(response) : ErrorResult(response);
         }
         [HttpGet("users/{userId}")]
