@@ -36,3 +36,23 @@ dotnet test ChatSystem.Tests --logger "console;verbosity=normal"        # every 
 
 If Visual Studio is running the API (it locks `ChatSystem.PL\bin\Debug`), stop it first or run the tests in the
 other configuration: `dotnet test ChatSystem.Tests -c Release`.
+
+## What the tests cover
+
+Every controller endpoint (67) and both SignalR hubs are covered, each with a success case, an authorization case
+(wrong role gives 403, no token gives 401) and a validation or not-found case where it applies.
+
+| Area | Test classes |
+|---|---|
+| Registration, login, tokens, logout, confirm e-mail, profile picture | `AuthTests`, `AccountEndpointTests`, `FileTests` |
+| Password reset | `PasswordResetTests` |
+| Doctor approval, resubmission | `DoctorApprovalTests` |
+| Linking, unlinking, doctor's patients | `LinkingTests`, `DoctorPatientsTests` |
+| Chat (REST and both hubs) | `ChatTests`, `ChatAccessTests` |
+| Readings | `ReadingTests`, `ReadingManagementTests` |
+| Medications | `MedicationTests` |
+| Profiles (patient, doctor, admin) | `ProfileTests` |
+| Notifications | `NotificationTests` |
+| AI analysis and history | `AiAnalysisTests`, `HealthAnalysisHistoryTests` |
+| Admin (stats, users, block/delete, doctors, audit log) | `AdminTests`, `AdminEndpointTests` |
+| Rate limiting, error handling | `RateLimitTests`, `ErrorHandlingTests` |
