@@ -338,3 +338,6 @@ app.MapHub<ChatHub>("/hubs/chat");
 app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();
+
+// Makes the entry point visible to the integration tests (WebApplicationFactory<Program>)
+public partial class Program { }

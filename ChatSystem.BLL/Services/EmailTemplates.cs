@@ -141,6 +141,31 @@ namespace ChatSystem.BLL.Services
             return new EmailContent { Subject = subject, Html = html.ToString(), Text = text.ToString() };
         }
 
+        // A small stand-alone page (for links opened in a browser), styled like the e-mails
+        public static string ResultPage(EmailKind kind, string title, string message, string? buttonText = null, string? buttonUrl = null)
+        {
+            var color = Color(kind);
+            var html = new StringBuilder();
+            html.Append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>ChatSystem</title></head>");
+            html.Append("<body style=\"margin:0;padding:0;background-color:#f4f6f8;\">");
+            html.Append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#f4f6f8;\"><tr><td align=\"center\" style=\"padding:48px 12px;\">");
+            html.Append("<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;\">");
+            html.Append($"<tr><td align=\"center\" bgcolor=\"{color}\" style=\"background-color:{color};padding:22px 24px;font-family:{Font};font-size:24px;font-weight:bold;color:#ffffff;\">ChatSystem</td></tr>");
+            html.Append("<tr><td style=\"padding:32px 28px;\">");
+            html.Append($"<p style=\"margin:0 0 20px 0;font-family:{Font};font-size:22px;font-weight:bold;color:#111827;\">{Enc(title)}</p>");
+            html.Append($"<p style=\"margin:0 0 16px 0;font-family:{Font};font-size:16px;line-height:1.6;color:#374151;\">{Enc(message)}</p>");
+            if (buttonText != null && IsValidLink(buttonUrl))
+            {
+                html.Append($"<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:24px 0 0 0;\"><tr><td align=\"center\" bgcolor=\"{color}\" style=\"background-color:{color};border-radius:8px;\">");
+                html.Append($"<a href=\"{Enc(buttonUrl)}\" style=\"display:inline-block;padding:14px 28px;font-family:{Font};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:8px;\">{Enc(buttonText)}</a>");
+                html.Append("</td></tr></table>");
+            }
+            html.Append("</td></tr>");
+            html.Append($"<tr><td align=\"center\" style=\"padding:20px 28px 24px 28px;border-top:1px solid #e5e7eb;font-family:{Font};font-size:12px;color:#9ca3af;\">&copy; {DateTime.UtcNow.Year} ChatSystem</td></tr>");
+            html.Append("</table></td></tr></table></body></html>");
+            return html.ToString();
+        }
+
         private static void AppendBox(StringBuilder html, EmailKind kind, string label, string? value, bool isCode)
         {
             var color = Color(kind);

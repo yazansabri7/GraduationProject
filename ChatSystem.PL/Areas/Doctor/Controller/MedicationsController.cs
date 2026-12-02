@@ -1,4 +1,5 @@
-﻿using ChatSystem.BLL.Interfaces;
+﻿using ChatSystem.DTO.DtoResponce;
+using ChatSystem.BLL.Interfaces;
 using ChatSystem.DTO.DtoRequests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -25,7 +26,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var result = await _medicationService.GetMedicationsByPatientIdAsync(userId);
             if (!result.Success)
@@ -40,7 +41,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
         {
             var doctorUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(doctorUserId)) { 
-                return Unauthorized(new { Success = false, Message = "Doctor user ID not found in claims." });
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Doctor user ID not found in claims." });
             }
             var result = await _medicationService.AddMedicationAsync(request , doctorUserId);
             if (!result.Success)
@@ -56,7 +57,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var doctorUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(doctorUserId))
             {
-                return Unauthorized(new { Success = false, Message = "Doctor user ID not found in claims." });
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Doctor user ID not found in claims." });
             }
 
             var result = await _medicationService.DeleteMedicationAsync(id , doctorUserId);
@@ -73,7 +74,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var doctorUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if(string.IsNullOrEmpty(doctorUserId))
             {
-                return Unauthorized(new { Success = false, Message = "Doctor user ID not found in claims." });
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Doctor user ID not found in claims." });
             }
             var result = await _medicationService.UpdateMedicationAsync(id, request , doctorUserId);
             if (!result.Success)
@@ -89,7 +90,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(userId))
             {
-                return Unauthorized(new { Success = false, Message = "Patient user ID not found in claims." });
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Patient user ID not found in claims." });
             }
             var result = await _medicationService.AddMedicationForPatientAsync(request, userId);
             if (!result.Success)
@@ -107,7 +108,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
             if (string.IsNullOrEmpty(userId))
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
 
             var result = await _medicationService
                 .UpdateMyMedicationAsync(id, request, userId);
@@ -128,7 +129,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
             if (string.IsNullOrEmpty(userId))
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
 
             var result = await _medicationService
                 .DeleteMyMedicationAsync(id, userId);
@@ -146,7 +147,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var doctorUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(doctorUserId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var result = await _medicationService.GetPatientMedicationsForDoctorAsync(patientId, doctorUserId);

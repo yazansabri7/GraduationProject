@@ -1,4 +1,5 @@
-﻿using ChatSystem.BLL.Interfaces;
+﻿using ChatSystem.DTO.DtoResponce;
+using ChatSystem.BLL.Interfaces;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.PL.Hubs;
 using Microsoft.AspNetCore.Authorization;
@@ -38,7 +39,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
 
             if (userId == null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var doctorId = await _doctorServices.GetDoctorIdByUserId(userId);
@@ -62,7 +63,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
 
             if (userId == null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var doctorId =
@@ -89,7 +90,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
         public async Task<IActionResult> CreateMessage(int chatId, [FromBody] MessageRequest request) {
         var userId=User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId == null) {
-            return Unauthorized();
+            return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var result = await _messageSender.SendAsync(chatId, userId, User, request);
             return result.Success ? Ok(result) : BadRequest(result);

@@ -1,4 +1,5 @@
-﻿using ChatSystem.BLL.Interfaces;
+﻿using ChatSystem.DTO.DtoResponce;
+using ChatSystem.BLL.Interfaces;
 using ChatSystem.BLL.Services;
 using ChatSystem.DTO.DtoRequests;
 using ChatSystem.PL.Hubs;
@@ -34,7 +35,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId == null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var patientId = await _petientServices.GetPatientIdByUserId(userId);
             if (!patientId.Success)
@@ -53,7 +54,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
 
             if (userId == null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var patientId =
@@ -87,7 +88,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
 
             if (userId == null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var result = await _messageSender.SendAsync(chatId, userId, User, request);
