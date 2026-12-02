@@ -1,4 +1,5 @@
-﻿using ChatSystem.BLL.Interfaces;
+﻿using ChatSystem.DTO.DtoResponce;
+using ChatSystem.BLL.Interfaces;
 using ChatSystem.BLL.Services;
 using ChatSystem.DTO.DtoRequests;
 using Microsoft.AspNetCore.Authorization;
@@ -26,7 +27,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var result = await _readingService.GetReadingsAsync(userId, page, pageSize);
             if (!result.Success)
@@ -43,7 +44,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var result = await _readingService.AddReadingAsync(request, userId);
@@ -61,7 +62,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var result = await _readingService.UpdateReadingAsync(request , userId , readingId);
             if (!result.Success)
@@ -77,7 +78,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var result = await _readingService.DeleteReadingAsync(userId, readingId);
             if (!result.Success)
@@ -93,7 +94,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized(new { Message = "Unauthorized" });
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var result = await _readingService.GetReadingForDoctorAsync(patientId, userId, page, pageSize);
             if (!result.Success)

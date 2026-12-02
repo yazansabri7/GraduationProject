@@ -1,4 +1,5 @@
-﻿using ChatSystem.BLL.Interfaces;
+﻿using ChatSystem.DTO.DtoResponce;
+using ChatSystem.BLL.Interfaces;
 using ChatSystem.DTO.DtoRequests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -36,14 +37,14 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if(string.IsNullOrEmpty(userId))
             {
-                return Unauthorized("User ID not found in claims.");
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "User ID not found in claims." });
             }
             var result = await _patientServices.GetPatientProfileAsync(userId , Request);
             if (!result.Success)
             {
-                return BadRequest(result.Message);
+                return BadRequest(result);
             }
-            return Ok(result.Data);
+            return Ok(result);
         }
         [HttpPost("Profile")]
         public async Task<IActionResult> UpdatePatientProfile([FromBody] UpdatePatientProfileRequest request)
@@ -51,7 +52,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if(string.IsNullOrEmpty(userId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var responce = await _patientServices.UpdatePatientProfileAsync(userId, request);
             if (!responce.Success)

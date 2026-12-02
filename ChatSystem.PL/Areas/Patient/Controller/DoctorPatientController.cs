@@ -1,4 +1,5 @@
-﻿using ChatSystem.BLL.Interfaces;
+﻿using ChatSystem.DTO.DtoResponce;
+using ChatSystem.BLL.Interfaces;
 using ChatSystem.BLL.Services;
 using ChatSystem.DAL.Repository.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -27,7 +28,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId == null) {
-              return  Unauthorized();
+              return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var patientResponse = await _patientServices.GetPatientIdByUserId(userId);
             if (!patientResponse.Success)
@@ -42,7 +43,7 @@ namespace ChatSystem.PL.Areas.Patient.Controller
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId == null) {
-              return  Unauthorized();
+              return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var patientResponse = await _patientServices.GetPatientIdByUserId(userId);
             if (!patientResponse.Success)

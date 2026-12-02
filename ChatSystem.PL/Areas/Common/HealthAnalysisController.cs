@@ -31,7 +31,7 @@ namespace ChatSystem.PL.Areas.Common
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             ApiResponce<HealthAnalysisResponse> result;
@@ -42,7 +42,7 @@ namespace ChatSystem.PL.Areas.Common
             catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
             {
                 _logger.LogInformation("Client cancelled the AI analysis request");
-                return StatusCode(499);
+                return StatusCode(499, new ApiResponce<object> { Success = false, Message = "The request was cancelled." });
             }
 
             if (!result.Success)
@@ -59,13 +59,13 @@ namespace ChatSystem.PL.Areas.Common
         {
             if (take < 1 || take > 50)
             {
-                return BadRequest(new { Message = "take must be between 1 and 50" });
+                return BadRequest(new ApiResponce<object> { Success = false, Message = "take must be between 1 and 50" });
             }
 
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var result = await _healthAnalysisService.GetMyHistoryAsync(userId, take);
@@ -87,7 +87,7 @@ namespace ChatSystem.PL.Areas.Common
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized(new { Message = "Unauthorized" });
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             ApiResponce<HealthAnalysisResponse> result;
@@ -98,7 +98,7 @@ namespace ChatSystem.PL.Areas.Common
             catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
             {
                 _logger.LogInformation("Client cancelled the AI analysis request");
-                return StatusCode(499);
+                return StatusCode(499, new ApiResponce<object> { Success = false, Message = "The request was cancelled." });
             }
 
             if (!result.Success)
@@ -115,13 +115,13 @@ namespace ChatSystem.PL.Areas.Common
         {
             if (take < 1 || take > 50)
             {
-                return BadRequest(new { Message = "take must be between 1 and 50" });
+                return BadRequest(new ApiResponce<object> { Success = false, Message = "take must be between 1 and 50" });
             }
 
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId is null)
             {
-                return Unauthorized(new { Message = "Unauthorized" });
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var result = await _healthAnalysisService.GetPatientHistoryForDoctorAsync(userId, patientId, take);

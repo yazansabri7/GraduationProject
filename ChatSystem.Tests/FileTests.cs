@@ -27,7 +27,7 @@ public class FileTests
         var response = await UploadPictureAsync(patient.Client, ApiFixture.SmallPng, "me.png", "image/png");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var profile = await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync();
+        var profile = (await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync()).GetProperty("data");
         Assert.Contains("/images/ProfilePictures/", profile.GetProperty("profilePicture").GetString());
     }
 

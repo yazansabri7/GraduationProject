@@ -1,4 +1,6 @@
-﻿using ChatSystem.BLL.Interfaces;
+﻿using ChatSystem.BLL.Services;
+using ChatSystem.DTO.DtoResponce;
+using ChatSystem.BLL.Interfaces;
 using ChatSystem.DTO.DtoRequests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -13,9 +15,11 @@ namespace ChatSystem.PL.Areas.Identity
     public class AccountController : ControllerBase
     {
         private readonly IAuthService _authService;
-        public AccountController(IAuthService authService)
+        private readonly IConfiguration _configuration;
+        public AccountController(IAuthService authService, IConfiguration configuration)
         {
             _authService = authService;
+            _configuration = configuration;
         }
 
         [HttpPost("RegisterDoctor")]
@@ -60,7 +64,7 @@ namespace ChatSystem.PL.Areas.Identity
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (userId == null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var result = await _authService.LogoutAsync(userId);
             if (!result.Success)
@@ -83,12 +87,30 @@ namespace ChatSystem.PL.Areas.Identity
         [HttpGet("ConfirmEmail")]
         public async Task<IActionResult> ConfirmEmail([FromQuery] string token, [FromQuery] string userId)
         {
+            // Opened in a browser from the e-mail link: a small page instead of JSON
             var result = await _authService.ConfirmEmailAsync(token, userId);
             if (!result)
             {
-                return BadRequest("Failed to confirm email");
+                return new ContentResult
+                {
+                    StatusCode = StatusCodes.Status400BadRequest,
+                    ContentType = "text/html; charset=utf-8",
+                    Content = EmailTemplates.ResultPage(
+                        EmailKind.Danger,
+                        "Email confirmation failed",
+                        "Failed to confirm email. The link is invalid or has expired. You can request a new confirmation link from the app.")
+                };
             }
-            return Ok("Email confirmed successfully");
+            return new ContentResult
+            {
+                ContentType = "text/html; charset=utf-8",
+                Content = EmailTemplates.ResultPage(
+                    EmailKind.Success,
+                    "Email confirmed",
+                    "Email confirmed successfully. You can now log in.",
+                    "Log in",
+                    _configuration["App:FrontendUrl"])
+            };
         }
 
         [HttpPost("RegisterPatient")]
@@ -132,7 +154,7 @@ namespace ChatSystem.PL.Areas.Identity
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (userId == null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _authService.UploadProfilePictureAsync(request.File, userId);
             if(!response.Success)
@@ -148,12 +170,12 @@ namespace ChatSystem.PL.Areas.Identity
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (userId == null)
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _authService.DeleteProfilePictureAsync(userId);
             if (!response.Success)
             {
-                return BadRequest("Failed to delete profile picture");
+                return BadRequest(response);
             }
             return Ok(response);
         }

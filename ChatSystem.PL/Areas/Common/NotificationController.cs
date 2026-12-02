@@ -1,4 +1,5 @@
-﻿using ChatSystem.BLL.Interfaces;
+﻿using ChatSystem.DTO.DtoResponce;
+using ChatSystem.BLL.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -25,7 +26,7 @@ public class NotificationController : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         if (string.IsNullOrEmpty(userId))
-            return Unauthorized();
+            return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
 
         var result = await _notificationService.GetMyNotificationsAsync(
             userId, cursorCreatedAt, cursorId, pageSize);
@@ -39,7 +40,7 @@ public class NotificationController : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         if (string.IsNullOrEmpty(userId))
-            return Unauthorized();
+            return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
 
         var result = await _notificationService.GetUnreadCountAsync(userId);
 
@@ -52,7 +53,7 @@ public class NotificationController : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         if (string.IsNullOrEmpty(userId))
-            return Unauthorized();
+            return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
 
         var result = await _notificationService.MarkAsReadAsync(id, userId);
 
@@ -65,7 +66,7 @@ public class NotificationController : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         if (string.IsNullOrEmpty(userId))
-            return Unauthorized();
+            return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
 
         var result = await _notificationService.MarkAllAsReadAsync(userId);
 

@@ -74,7 +74,7 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(adminUserId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _adminService.BlockUserAsync(userId, adminUserId, request.Reason);
             return response.Success ? Ok(response) : ErrorResult(response);
@@ -85,7 +85,7 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(adminUserId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _adminService.UnblockUserAsync(userId, adminUserId);
             return response.Success ? Ok(response) : ErrorResult(response);
@@ -96,7 +96,7 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(adminUserId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _adminService.DeleteUserAsync(userId, adminUserId, request.Reason);
             return response.Success ? Ok(response) : ErrorResult(response);
@@ -107,7 +107,7 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(adminUserId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _adminService.RestoreUserAsync(userId, adminUserId);
             return response.Success ? Ok(response) : ErrorResult(response);
@@ -119,7 +119,7 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(adminUserId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _adminService.AddDoctorAsync(request, adminUserId);
             return response.Success ? Ok(response) : ErrorResult(response);
@@ -142,7 +142,7 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(adminUserId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _adminService.ApproveDoctorAsync(doctorId, adminUserId);
             if (!response.Success)
@@ -157,7 +157,7 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(adminUserId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _adminService.RejectDoctorAsync(doctorId, adminUserId, request.Reason);
             if (!response.Success)
@@ -172,7 +172,7 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var adminUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(adminUserId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _doctorPatientServices.UnlinkAsync(doctorId, patientId, adminUserId, UnlinkedBy.Admin);
             if (!response.Success)
@@ -187,12 +187,12 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if(string.IsNullOrEmpty(userId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
             var response = await _adminService.GetAdminProfileAsync(userId,Request);
             if (!response.Success)
             {
-                return BadRequest(response.Message);
+                return BadRequest(response);
             }
             return Ok(response);
         }
@@ -202,13 +202,13 @@ namespace ChatSystem.PL.Areas.Admin.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var response = await _adminService.UpdateAdminProfileAsync(userId, request);
             if (!response.Success)
             {
-                return BadRequest(response.Message);
+                return BadRequest(response);
             }
 
             return Ok(response);

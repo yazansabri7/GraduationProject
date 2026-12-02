@@ -33,7 +33,7 @@ public class AccountEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, delete.StatusCode);
         Assert.Null(_api.Query(db => db.Users.Single(u => u.Id == patient.UserId).ProfilePicture));
-        var profile = await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync();
+        var profile = (await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync()).GetProperty("data");
         Assert.Equal(System.Text.Json.JsonValueKind.Null, profile.GetProperty("profilePicture").ValueKind);
     }
 
@@ -44,9 +44,8 @@ public class AccountEndpointTests
 
         var response = await patient.Client.DeleteAsync("/api/Account/ProfilePicture");
 
-        // (this endpoint answers with a plain text message, not the JSON shape)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("Failed to delete profile picture", await response.Content.ReadAsStringAsync());
+        Assert.Equal("No profile picture to delete", (await response.ReadJsonAsync()).Message());
     }
 
     [Fact]
@@ -86,7 +85,7 @@ public class AccountEndpointTests
         var unknownUser = await _api.CreateClient().GetAsync("/api/Account/ConfirmEmail?token=abc&userId=no-such-user");
 
         Assert.Equal(HttpStatusCode.BadRequest, badToken.StatusCode);
-        Assert.Equal("Failed to confirm email", await badToken.Content.ReadAsStringAsync());
+        Assert.Contains("Failed to confirm email", await badToken.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.BadRequest, unknownUser.StatusCode);
         Assert.False(_api.Query(db => db.Users.Single(u => u.Id == user.UserId).EmailConfirmed));
     }

@@ -18,10 +18,10 @@ public class ProfileTests
     {
         var patient = await _api.CreatePatientAsync(fullName: "Original Patient");
 
-        var before = await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync();
+        var before = (await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync()).GetProperty("data");
         var update = await patient.Client.PostAsJsonAsync("/api/Patient/Patient/Profile",
             new { fullName = "  Updated Patient  ", phoneNumber = "0791234567", city = "Irbid", height = 180, weight = 75 });
-        var after = await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync();
+        var after = (await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync()).GetProperty("data");
 
         Assert.Equal("Original Patient", before.GetProperty("fullName").GetString());
         Assert.Equal(patient.Email, before.GetProperty("email").GetString());
@@ -39,7 +39,7 @@ public class ProfileTests
         var patient = await _api.CreatePatientAsync(fullName: "Keep Name");
 
         var update = await patient.Client.PostAsJsonAsync("/api/Patient/Patient/Profile", new { city = "Zarqa" });
-        var after = await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync();
+        var after = (await (await patient.Client.GetAsync("/api/Patient/Patient/Profile")).ReadJsonAsync()).GetProperty("data");
 
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
         Assert.Equal("Keep Name", after.GetProperty("fullName").GetString());

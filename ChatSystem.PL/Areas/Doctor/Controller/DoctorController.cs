@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using ChatSystem.DTO.DtoResponce;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using ChatSystem.BLL.Interfaces;
@@ -28,7 +29,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var response = await _doctorServices.GetMyCertificateAsync(userId);
@@ -46,7 +47,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var response = await _doctorServices.GetMyPatient(userId, Request);
@@ -63,7 +64,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var doctorResponse = await _doctorServices.GetDoctorIdByUserId(userId);
@@ -86,7 +87,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var response = await _doctorServices.GetPatientDetailsAsync(userId, patientId, Request);
@@ -104,13 +105,13 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var response = await _doctorServices.GetDoctorProfileAsync(userId, Request);
             if (!response.Success)
             {
-                return BadRequest(response.Message);
+                return BadRequest(response);
             }
 
             return Ok(response);
@@ -121,7 +122,7 @@ namespace ChatSystem.PL.Areas.Doctor.Controller
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
             {
-                return Unauthorized();
+                return Unauthorized(new ApiResponce<object> { Success = false, Message = "Unauthorized" });
             }
 
             var response = await _doctorServices.UpdateDoctorProfileAsync(userId, request);
