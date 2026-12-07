@@ -165,7 +165,7 @@ let wt;function queueFile(){if(!fhOk)return;clearTimeout(wt);wt=setTimeout(write
 async function writeFile(){try{const w=await fh.createWritable();await w.write(JSON.stringify(db));await w.close();lastFileWrite=new Date();nav();}catch(e){fhOk=false;render();}}
 async function linkFile(){
   if(!window.showSaveFilePicker)return alert('هالميزة بتشتغل على Google Chrome أو Microsoft Edge على الكمبيوتر.');
-  try{fh=await showSaveFilePicker({suggestedName:'Elite-بيانات-المركز.json',types:[{description:'Elite data',accept:{'application/json':['.json']}}]});}catch(e){return;}
+  try{fh=await showSaveFilePicker({suggestedName:'Elite-Data.json',types:[{description:'Elite data',accept:{'application/json':['.json']}}]});}catch(e){return;}
   if(useIDB)await IDB.set('fileHandle',fh);fhOk=true;await writeFile();render();toast('تفعّل الحفظ التلقائي على الملف ✔');
 }
 async function enableFile(){try{if(fh&&(await fh.requestPermission({mode:'readwrite'}))==='granted'){fhOk=true;await writeFile();render();toast('الحفظ التلقائي شغّال ✔');}}catch(e){}}
@@ -292,7 +292,7 @@ R.home=()=>{
   const backupWarn=fileWarn||(!fhOk&&(!db.lastBackup||diffDays(t,db.lastBackup)>=7)&&db.clients.length)?fileWarn||`<div class="notice"><span>💾 صار ${db.lastBackup?diffDays(t,db.lastBackup)+' يوم':'فترة'} بدون نسخة احتياطية. البيانات محفوظة على هذا الجهاز فقط.</span><span class="row"><button class="btn sm gold" onclick="backup()">خذ نسخة الآن</button>${window.showSaveFilePicker?'<button class="btn sm ghost" onclick="linkFile()">فعّل الحفظ التلقائي</button>':''}</span></div>`:'';
   const emptyNote=!db.clients.length?`<div class="notice"><span>👋 أهلاً! ابدأ بإضافة أول زبون أو أول موعد. بدك تشوف كيف بيشتغل السيستم؟</span><button class="btn sm gold" onclick="loadDemo()">جرّب ببيانات تجريبية</button></div>`:'';
   return `<div class="top"><div><h1>أهلاً 🌿</h1><div class="sub">${dayName(t)} ${nice(t)}</div></div>
-    <div class="row"><button class="btn gold" onclick="apForm()">+ موعد</button><button class="btn" onclick="sessionForm()">+ جلسة / دفعة</button><button class="btn ghost" onclick="clientForm()">+ زبون</button><button class="btn ghost" onclick="expenseForm()">+ مصروف</button></div></div>
+    <div class="row"><button class="btn gold" onclick="apForm()">+ موعد</button><button class="btn" onclick="sessionForm()">+ جلسة / دفعة</button><button class="btn ghost" onclick="clientForm()">+ زبون</button><button class="btn ghost" onclick="expenseForm()">+ مصروف</button><button class="btn ghost" onclick="excelForm()">📗 حفظ إكسل</button></div></div>
     ${emptyNote}${backupWarn}
     <div class="grid kpis">
       <div class="kpi"><div class="l">مقبوض ${MONTHS[new Date().getMonth()]}</div><div class="v pos">${money(m.paid)}</div></div>
@@ -352,7 +352,7 @@ function monthPicker(){
 }
 R.sessions=()=>{
   const m=state.month, ss=db.sessions.filter(s=>ym(s.date)===m).sort((a,b)=>b.date.localeCompare(a.date)), tt=monthTotals(m);
-  return `<div class="top"><h1>💰 الجلسات والقبضات</h1><div class="row">${monthPicker()}<button class="btn gold" onclick="sessionForm()">+ جلسة / دفعة</button></div></div>
+  return `<div class="top"><h1>💰 الجلسات والقبضات</h1><div class="row">${monthPicker()}<button class="btn gold" onclick="sessionForm()">+ جلسة / دفعة</button><button class="btn ghost" onclick="excelForm()">📗 حفظ إكسل</button></div></div>
   <div class="grid kpis"><div class="kpi"><div class="l">قيمة الخدمات</div><div class="v">${money(tt.price)}</div></div><div class="kpi"><div class="l">المقبوض</div><div class="v pos">${money(tt.paid)}</div></div><div class="kpi"><div class="l">الفرق (دين الشهر)</div><div class="v ${tt.price-tt.paid>0?'neg':''}">${money(tt.price-tt.paid)}</div></div><div class="kpi"><div class="l">عدد الجلسات</div><div class="v">${tt.count}</div></div></div>
   <div class="tw"><table><thead><tr><th>التاريخ</th><th>الزبون</th><th>الخدمة</th><th class="n">السعر</th><th class="n">المدفوع</th><th class="n">الباقي</th><th>طريقة الدفع</th><th>ملاحظات</th><th></th></tr></thead><tbody>
   ${ss.map(s=>{const r=num(s.price)-num(s.paid);return `<tr><td>${short(s.date)}</td><td><a href="#" onclick="openClient('${s.clientId}');return false">${esc((client(s.clientId)||{}).name)}</a></td><td>${s.service===DEBT?'<span class="badge b-gold">تسديد دين</span>':esc(s.service)}</td><td class="n">${money(num(s.price))}</td><td class="n">${money(num(s.paid))}</td><td class="n" style="${r>0?'color:var(--red);font-weight:700':''}">${money(r)}</td><td>${esc(s.method||'')}</td><td class="muted">${esc(s.notes||'')}</td><td><button class="btn sm ghost" onclick="sessionForm('${s.id}')">تعديل</button></td></tr>`;}).join('')||'<tr><td colspan="9" class="empty">ما في جلسات بهالشهر</td></tr>'}
@@ -388,7 +388,7 @@ R.reports=()=>{
   const yr=state.year, months=MONTHS.map((nm,i)=>({nm,...monthTotals(yr+'-'+pad(i+1))}));
   const mx=Math.max(1,...months.map(x=>Math.max(x.paid,x.exp)));
   const yt=months.reduce((a,x)=>({paid:a.paid+x.paid,exp:a.exp+x.exp,price:a.price+x.price,count:a.count+x.count}),{paid:0,exp:0,price:0,count:0});
-  return `<div class="top"><h1>📊 التقارير</h1><div class="row">${monthPicker()}<button class="btn ghost" onclick="window.print()">🖨️ طباعة</button></div></div>
+  return `<div class="top"><h1>📊 التقارير</h1><div class="row">${monthPicker()}<button class="btn gold" onclick="excelForm()">📗 حفظ إكسل</button><button class="btn ghost" onclick="window.print()">🖨️ طباعة</button></div></div>
   <div class="grid kpis">
     <div class="kpi"><div class="l">جلسات ${MONTHS[M-1]}</div><div class="v">${tt.count}</div></div>
     <div class="kpi"><div class="l">قيمة الخدمات</div><div class="v">${money(tt.price)}</div></div>
@@ -439,7 +439,7 @@ R.settings=()=>{
     <p class="muted">آخر نسخة: ${db.lastBackup?nice(db.lastBackup):'ولا مرة'}</p>
     <div class="row"><button class="btn gold" onclick="backup()">⬇️ تنزيل نسخة احتياطية</button>
     <label class="btn ghost" style="margin:0;color:var(--green)">⬆️ استرجاع من نسخة<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>
-    <button class="btn ghost" onclick="exportExcel()">📗 تصدير إكسل</button></div>
+    <button class="btn ghost" onclick="exportExcel()">📗 حفظ تقرير إكسل</button></div>
   </div>
   <div class="card"><h3>منطقة الخطر</h3>
     <p class="muted" style="margin-top:0">إذا جرّبت بالبيانات التجريبية، امسحها قبل ما تبدأ بالشغل الحقيقي.</p>
@@ -598,7 +598,7 @@ function saveGeneral(){
   save();render();toast('انحفظ ✔');
 }
 function download(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
-function backup(){db.lastBackup=today();save();download('Elite-نسخة-احتياطية-'+today()+'.json',new Blob([JSON.stringify(db,null,1)],{type:'application/json'}));render();toast('انحفظت النسخة ✔');}
+function backup(){db.lastBackup=today();save();download('Elite-Backup-'+today()+'.json',new Blob([JSON.stringify(db,null,1)],{type:'application/json'}));render();toast('انحفظت النسخة ✔');}
 function restore(file){
   if(!file)return;const r=new FileReader();
   r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.clients)throw 0;if(!confirm('استرجاع هالنسخة رح يستبدل البيانات الحالية. متأكد؟'))return;
@@ -606,22 +606,199 @@ function restore(file){
   r.readAsText(file);
 }
 function wipe(){if(confirm('رح تنمسح كل البيانات! متأكد؟')&&confirm('أكيد أكيد؟ ما في رجعة إلا من نسخة احتياطية')){const s=db.settings;db=blank();db.settings=s;save();render();toast('انمسح كل إشي');}}
-function exportExcel(){
-  const run=()=>{
-    const X=window.XLSX,wb=X.utils.book_new();
-    const add=(name,rows)=>{const ws=X.utils.json_to_sheet(rows);ws['!views']=[{RTL:true}];X.utils.book_append_sheet(wb,ws,name);};
-    add('الزبائن',db.clients.map(c=>{const s=clientStats(c.id);return {'الاسم':c.name,'الهاتف':c.phone,'جلسات':s.count,'مجموع الخدمات':s.price,'المدفوع':s.paid,'الدين':s.debt,'آخر جلسة':s.last?s.last.date:'','الموعد الجاي':s.nextAp?s.nextAp.date:'','ملاحظات':c.notes};}));
-    add('الجلسات',db.sessions.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(s=>({'التاريخ':s.date,'الزبون':(client(s.clientId)||{}).name,'الخدمة':s.service,'السعر':s.price,'المدفوع':s.paid,'الباقي':s.price-s.paid,'طريقة الدفع':s.method,'ملاحظات':s.notes})));
-    add('المواعيد',db.appointments.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(a=>({'التاريخ':a.date,'الساعة':a.time,'الزبون':(client(a.clientId)||{}).name,'الخدمة':a.service,'الحالة':{scheduled:'محجوز',done:'تم',cancelled:'ملغي',noshow:'ما إجا'}[a.status]})));
-    add('المصاريف',db.expenses.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(e=>({'التاريخ':e.date,'البند':e.category,'الوصف':e.desc,'المبلغ':e.amount})));
-    const months=[...new Set([...db.sessions.map(s=>ym(s.date)),...db.expenses.map(e=>ym(e.date))])].sort();
-    add('ملخص شهري',months.map(m=>{const t=monthTotals(m);return {'الشهر':m,'جلسات':t.count,'قيمة الخدمات':t.price,'المقبوض':t.paid,'المصاريف':t.exp,'صافي الربح':t.net};}));
-    X.writeFile(wb,'Elite-تقرير-'+today()+'.xlsx');
-  };
-  if(window.XLSX)return run();
-  const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-  sc.onload=run;sc.onerror=()=>alert('تصدير الإكسل بحتاج إنترنت. جرّب لما يكون في نت.');document.head.appendChild(sc);
+function exportExcel(){excelForm();}
+/* ================= Excel (.xlsx) writer — offline, styled ================= */
+const XL=(()=>{
+  const T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0;}
+  const crc=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=T[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
+  const enc=new TextEncoder();
+  function zip(files){
+    const parts=[],cd=[];let off=0;
+    for(const f of files){
+      const nm=enc.encode(f.name),d=enc.encode(f.data),c=crc(d);
+      const h=new DataView(new ArrayBuffer(30));
+      h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);
+      h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
+      parts.push(new Uint8Array(h.buffer),nm,d);
+      const C=new DataView(new ArrayBuffer(46));
+      C.setUint32(0,0x02014b50,true);C.setUint16(4,20,true);C.setUint16(6,20,true);C.setUint16(8,0x0800,true);C.setUint16(14,0x21,true);
+      C.setUint32(16,c,true);C.setUint32(20,d.length,true);C.setUint32(24,d.length,true);C.setUint16(28,nm.length,true);C.setUint32(42,off,true);
+      cd.push(new Uint8Array(C.buffer),nm);off+=30+nm.length+d.length;
+    }
+    const size=cd.reduce((a,b)=>a+b.length,0),E=new DataView(new ArrayBuffer(22));
+    E.setUint32(0,0x06054b50,true);E.setUint16(8,files.length,true);E.setUint16(10,files.length,true);E.setUint32(12,size,true);E.setUint32(16,off,true);
+    return new Blob([...parts,...cd,new Uint8Array(E.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  const x=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+  const col=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;};
+  const serial=s=>{const [y,m,d]=s.split('-').map(Number);return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5;};
+  function sheet(sh){
+    let o='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>';
+    o+='<sheetViews><sheetView rightToLeft="1" workbookViewId="0">'+(sh.freeze?`<pane ySplit="${sh.freeze}" topLeftCell="A${sh.freeze+1}" activePane="bottomLeft" state="frozen"/>`:'')+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/>';
+    if(sh.cols)o+='<cols>'+sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>';
+    o+='<sheetData>';
+    sh.rows.forEach((row,ri)=>{
+      if(!row||!row.length)return;
+      const hdr=row.some(c=>c&&c.s===1);
+      o+=`<row r="${ri+1}"${hdr?' ht="26" customHeight="1"':ri===0?' ht="26" customHeight="1"':''}>`;
+      row.forEach((c,ci)=>{
+        if(c==null)return;if(typeof c!=='object')c={v:c};
+        const r=col(ci)+(ri+1),s=c.s?` s="${c.s}"`:'';
+        if(c.f)o+=`<c r="${r}"${s}><f>${x(c.f)}</f><v>${+c.v||0}</v></c>`;
+        else if(c.d)o+=`<c r="${r}" s="${c.s||7}"><v>${serial(c.d)}</v></c>`;
+        else if(typeof c.v==='number')o+=`<c r="${r}"${s}><v>${c.v}</v></c>`;
+        else if(c.v==null||c.v==='')o+=`<c r="${r}"${s}/>`;
+        else o+=`<c r="${r}"${s} t="inlineStr"><is><t xml:space="preserve">${x(c.v)}</t></is></c>`;
+      });
+      o+='</row>';
+    });
+    o+='</sheetData>';
+    if(sh.merges&&sh.merges.length)o+=`<mergeCells count="${sh.merges.length}">`+sh.merges.map(m=>`<mergeCell ref="${m}"/>`).join('')+'</mergeCells>';
+    o+='<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>';
+    return o;
+  }
+  const STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.##;-#,##0.##;&quot;-&quot;"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd"/></numFmts>
+<fonts count="7"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="16"/><color rgb="FF445720"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font><font><i/><sz val="10"/><color rgb="FF777777"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFB3261E"/><name val="Arial"/></font><font><b/><sz val="12"/><color rgb="FF445720"/><name val="Arial"/></font></fonts>
+<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF445720"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3E7D3"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EDD9"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9D0BE"/></left><right style="thin"><color rgb="FFD9D0BE"/></right><top style="thin"><color rgb="FFD9D0BE"/></top><bottom style="thin"><color rgb="FFD9D0BE"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="15">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
+<xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="164" fontId="5" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="164" fontId="3" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>
+<xf numFmtId="1" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  function book(sheets){
+    const name=n=>x(n.replace(/[\[\]:*?\/\\]/g,' ').slice(0,31));
+    const f=[
+      {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>'},
+      {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+      {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>'+sheets.map((s,i)=>`<sheet name="${name(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>'},
+      {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+`<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
+      {name:'xl/styles.xml',data:STYLES},
+      ...sheets.map((s,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:sheet(s)}))];
+    return zip(f);
+  }
+  return {book,col};
+})();
+
+/* ================= Report builder ================= */
+function buildExcel(kind,val){
+  const inR=d=>kind==='m'?ym(d)===val:d.slice(0,4)===val;
+  const label=kind==='m'?MONTHS[+val.slice(5)-1]+' '+val.slice(0,4):'سنة '+val;
+  const cname=id=>(client(id)||{}).name||'';const cphone=id=>(client(id)||{}).phone||'';
+  const ss=db.sessions.filter(s=>inR(s.date)).sort((a,b)=>a.date.localeCompare(b.date));
+  const ex=db.expenses.filter(e=>inR(e.date)).sort((a,b)=>a.date.localeCompare(b.date));
+  const sum=(a,f)=>a.reduce((t,o)=>t+num(f(o)),0);
+  const price=sum(ss,s=>s.price),paid=sum(ss,s=>s.paid),exp=sum(ex,e=>e.amount),net=paid-exp;
+  const count=ss.filter(s=>s.service!==DEBT).length,allDebt=totalDebt();
+  const H=a=>a.map(v=>({v,s:1}));const M=v=>({v:Math.round(num(v)*100)/100,s:3});const Mr=v=>({v:Math.round(num(v)*100)/100,s:v>0?8:3});
+  const title=(t,n)=>[[{v:'Elite Skin Clinic — '+t,s:2}],[{v:label+'   ·   تاريخ الحفظ: '+nice(today())+'   ·   العملة: '+db.settings.currency,s:9}],[]];
+  const tot=(colsN,first,last,labelCols,intCols=[])=>{const r=[{v:'المجموع',s:6}];for(let i=1;i<colsN;i++){if(labelCols.includes(i)){r.push({v:'',s:6});continue;}const L=XL.col(i);r.push({f:`SUM(${L}${first}:${L}${last})`,s:intCols.includes(i)?14:5,v:0});}return r;};
+  const fillTot=(row,data)=>{row.forEach((c,i)=>{if(c&&c.f){c.v=data.reduce((a,r)=>a+(typeof r[i]==='object'&&r[i]?num(r[i].v):0),0);}});return row;};
+  const sheets=[];
+
+  // 1) Summary
+  let rows=title('ملخص '+label);
+  rows.push(H(['البند','القيمة']));
+  rows.push([{v:'عدد الجلسات',s:10},{v:count,s:11}]);
+  rows.push([{v:'قيمة الخدمات المقدّمة',s:10},{v:price,s:13}]);
+  rows.push([{v:'المقبوض فعلياً',s:10},{v:paid,s:13}]);
+  rows.push([{v:'المصاريف',s:10},{v:exp,s:13}]);
+  rows.push([{v:'صافي الربح (المقبوض − المصاريف)',s:10},{v:net,s:net<0?8:5}]);
+  rows.push([{v:'ديون جديدة بهالفترة (الخدمات − المقبوض)',s:10},{v:price-paid,s:13}]);
+  rows.push([{v:'مجموع الديون على كل الزباين لليوم',s:10},{v:allDebt,s:allDebt>0?8:13}]);
+  rows.push([]);rows.push([{v:'المصاريف حسب البند',s:12}]);rows.push(H(['البند','المبلغ']));
+  const byCat={};ex.forEach(e=>byCat[e.category]=(byCat[e.category]||0)+num(e.amount));
+  let st=rows.length+1;const catRows=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[{v:k,s:4},M(v)]);rows.push(...catRows);
+  if(catRows.length)rows.push(fillTot(tot(2,st,rows.length,[]),catRows));else rows.push([{v:'لا يوجد',s:4},M(0)]);
+  rows.push([]);rows.push([{v:'المقبوض حسب طريقة الدفع',s:12}]);rows.push(H(['طريقة الدفع','المبلغ']));
+  const byM={};ss.forEach(s=>{const k=s.method||'غير محدد';byM[k]=(byM[k]||0)+num(s.paid);});
+  st=rows.length+1;const mRows=Object.entries(byM).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[{v:k,s:4},M(v)]);rows.push(...mRows);
+  if(mRows.length)rows.push(fillTot(tot(2,st,rows.length,[]),mRows));else rows.push([{v:'لا يوجد',s:4},M(0)]);
+  rows.push([]);rows.push([{v:'الخدمات الأكثر طلباً',s:12}]);rows.push(H(['الخدمة','عدد الجلسات','المبلغ']));
+  const bySv={};ss.filter(s=>s.service!==DEBT).forEach(s=>{const o=bySv[s.service]=bySv[s.service]||{n:0,p:0};o.n++;o.p+=num(s.price);});
+  st=rows.length+1;const sRows=Object.entries(bySv).sort((a,b)=>b[1].n-a[1].n).map(([k,o])=>[{v:k,s:4},{v:o.n,s:11},M(o.p)]);rows.push(...sRows);
+  if(sRows.length)rows.push(fillTot(tot(3,st,rows.length,[],[1]),sRows));
+  sheets.push({name:'الملخص',cols:[42,18,16],rows,merges:['A1:C1','A2:C2']});
+
+  // 2) Clients in period
+  const per=db.clients.map(c=>{const a=ss.filter(s=>s.clientId===c.id);return {c,n:a.filter(s=>s.service!==DEBT).length,p:sum(a,s=>s.price),pd:sum(a,s=>s.paid),st:clientStats(c.id)};}).filter(o=>o.p||o.pd).sort((a,b)=>b.pd-a.pd);
+  rows=title('الزباين ودفعاتهم — '+label);
+  rows.push(H(['الزبون','الهاتف','عدد الجلسات','قيمة الخدمات','دفع بهالفترة','الباقي من هالفترة','الدين الكلي عليه لليوم','الموعد الجاي']));
+  st=rows.length+1;
+  const cRows=per.map(o=>[{v:o.c.name,s:4},{v:o.c.phone||'',s:4},{v:o.n,s:11},M(o.p),M(o.pd),Mr(o.p-o.pd),Mr(o.st.debt),o.st.nextAp?{d:o.st.nextAp.date}:{v:'',s:4}]);
+  rows.push(...cRows);if(cRows.length)rows.push(fillTot(tot(8,st,rows.length,[1,7],[2]),cRows));
+  sheets.push({name:'الزباين',cols:[24,15,12,15,15,17,20,14],rows,freeze:4,merges:['A1:H1','A2:H2']});
+
+  // 3) Payments
+  rows=title('الجلسات والدفعات — '+label);
+  rows.push(H(['التاريخ','اليوم','الزبون','الهاتف','الخدمة','السعر','المدفوع','الباقي','طريقة الدفع','ملاحظات']));
+  st=rows.length+1;
+  const pRows=ss.map(s=>[{d:s.date},{v:dayName(s.date),s:4},{v:cname(s.clientId),s:4},{v:cphone(s.clientId),s:4},{v:s.service,s:4},M(s.price),M(s.paid),Mr(num(s.price)-num(s.paid)),{v:s.method||'',s:4},{v:s.notes||'',s:4}]);
+  rows.push(...pRows);if(pRows.length)rows.push(fillTot(tot(10,st,rows.length,[1,2,3,4,8,9]),pRows));
+  sheets.push({name:'الدفعات',cols:[13,11,22,15,22,12,12,12,15,26],rows,freeze:4,merges:['A1:J1','A2:J2']});
+
+  // 4) Day by day (month) / Month by month (year)
+  if(kind==='m'){
+    const [Y,Mo]=val.split('-').map(Number),n=new Date(Y,Mo,0).getDate();
+    rows=title('يوم بيوم — '+label);rows.push(H(['التاريخ','اليوم','جلسات','قيمة الخدمات','المقبوض','المصاريف','الصافي']));
+    st=rows.length+1;const dRows=[];
+    for(let d=1;d<=n;d++){const day=Y+'-'+pad(Mo)+'-'+pad(d);const a=ss.filter(s=>s.date===day),e=ex.filter(z=>z.date===day);
+      const pd=sum(a,s=>s.paid),xe=sum(e,z=>z.amount);
+      dRows.push([{d:day},{v:dayName(day),s:4},{v:a.filter(s=>s.service!==DEBT).length,s:11},M(sum(a,s=>s.price)),M(pd),M(xe),{v:pd-xe,s:pd-xe<0?8:3}]);}
+    rows.push(...dRows);rows.push(fillTot(tot(7,st,rows.length,[1],[2]),dRows));
+    sheets.push({name:'يوم بيوم',cols:[13,11,10,15,14,14,14],rows,freeze:4,merges:['A1:G1','A2:G2']});
+  }else{
+    rows=title('شهر بشهر — '+label);rows.push(H(['الشهر','جلسات','قيمة الخدمات','المقبوض','المصاريف','صافي الربح']));
+    st=rows.length+1;const mR=MONTHS.map((nm,i)=>{const t=monthTotals(val+'-'+pad(i+1));return [{v:nm,s:4},{v:t.count,s:11},M(t.price),M(t.paid),M(t.exp),{v:t.net,s:t.net<0?8:3}];});
+    rows.push(...mR);rows.push(fillTot(tot(6,st,rows.length,[],[1]),mR));
+    sheets.push({name:'شهر بشهر',cols:[14,10,15,15,15,15],rows,freeze:4,merges:['A1:F1','A2:F2']});
+  }
+
+  // 5) Expenses
+  rows=title('المصاريف — '+label);rows.push(H(['التاريخ','اليوم','البند','الوصف','المبلغ']));
+  st=rows.length+1;const eRows=ex.map(e=>[{d:e.date},{v:dayName(e.date),s:4},{v:e.category,s:4},{v:e.desc||'',s:4},M(e.amount)]);
+  rows.push(...eRows);if(eRows.length)rows.push(fillTot(tot(5,st,rows.length,[1,2,3]),eRows));
+  sheets.push({name:'المصاريف',cols:[13,11,18,30,14],rows,freeze:4,merges:['A1:E1','A2:E2']});
+
+  // 6) All clients & debts
+  rows=title('كل الزباين والديون (لليوم)');rows.push(H(['الزبون','الهاتف','عدد الجلسات','مجموع الخدمات','مجموع المدفوع','الدين','آخر جلسة','الموعد الجاي','ملاحظات']));
+  st=rows.length+1;
+  const aRows=db.clients.map(c=>({c,s:clientStats(c.id)})).sort((a,b)=>b.s.debt-a.s.debt||a.c.name.localeCompare(b.c.name,'ar'))
+    .map(({c,s})=>[{v:c.name,s:4},{v:c.phone||'',s:4},{v:s.count,s:11},M(s.price),M(s.paid),Mr(s.debt),s.last?{d:s.last.date}:{v:'',s:4},s.nextAp?{d:s.nextAp.date}:{v:'',s:4},{v:c.notes||'',s:4}]);
+  rows.push(...aRows);if(aRows.length)rows.push(fillTot(tot(9,st,rows.length,[1,6,7,8],[2]),aRows));
+  sheets.push({name:'كل الزباين والديون',cols:[24,15,12,15,15,13,13,14,26],rows,freeze:4,merges:['A1:I1','A2:I2']});
+
+  return {blob:XL.book(sheets),file:'Elite-Report-'+val+'.xlsx'};
 }
+function excelForm(){
+  const m=state.month||ym(today()),y=m.slice(0,4);
+  modal(`<h2>📗 حفظ تقرير إكسل</h2>
+  <p class="muted" style="margin-top:0">بينزل ملف إكسل مرتّب فيه: الملخص والربح، الزباين ودفعاتهم، كل الجلسات والدفعات، يوم بيوم، المصاريف، وكل الزباين مع ديونهم.</p>
+  <div class="f">
+    <div class="card" style="box-shadow:none"><h3>تقرير شهر</h3><label>الشهر</label><input type="month" id="xM" value="${m}"><div style="margin-top:10px"><button class="btn gold" onclick="doExcel('m',v('xM'))">⬇️ حفظ إكسل الشهر</button></div></div>
+    <div class="card" style="box-shadow:none"><h3>تقرير سنة كاملة</h3><label>السنة</label><input type="number" id="xY" value="${y}"><div style="margin-top:10px"><button class="btn" onclick="doExcel('y',v('xY'))">⬇️ حفظ إكسل السنة</button></div></div>
+  </div>
+  <div class="foot"><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>`);
+}
+function doExcel(kind,val){
+  if(!val||(kind==='y'&&!/^\d{4}$/.test(String(val))))return alert('اختار الشهر أو السنة');
+  const r=buildExcel(kind,String(val));download(r.file,r.blob);closeModal();toast('انحفظ ملف الإكسل ✔ (بمجلد التنزيلات)');
+}
+
 function loadDemo(){
   const t=today(),A=n=>addDays(t,n);
   const mk=(name,phone)=>{const c={id:uid(),name,phone,notes:'',created:A(-60)};db.clients.push(c);return c.id;};
