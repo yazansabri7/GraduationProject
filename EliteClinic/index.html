@@ -148,9 +148,39 @@ const DEFAULT_SETTINGS={
   methods:['كاش','بطاقة','تحويل بنكي','محفظة إلكترونية']
 };
 function blank(){return {clients:[],appointments:[],sessions:[],expenses:[],settings:JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),lastBackup:null};}
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.clients){d.settings=Object.assign(blank().settings,d.settings);return d;}}catch(e){}return blank();}
-let db=load();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){alert('تعذّر الحفظ في المتصفح! خذ نسخة احتياطية فوراً من الإعدادات.');}}
+function norm(d){if(d&&d.clients){d.settings=Object.assign(blank().settings,d.settings);return d;}return null;}
+/* IndexedDB storage (hundreds of MB, unlike localStorage's ~5MB) */
+const IDB={h:null,
+  open(){return new Promise((res,rej)=>{const r=indexedDB.open('elite_clinic',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{this.h=r.result;res();};r.onerror=()=>rej(r.error);});},
+  get(k){return new Promise((res,rej)=>{const q=this.h.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});},
+  set(k,v){return new Promise((res,rej)=>{const tx=this.h.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);});}};
+let db=blank(), useIDB=false, fh=null, fhOk=false, lastFileWrite=null, persisted=false;
+function save(){
+  if(useIDB)IDB.set('data',JSON.parse(JSON.stringify(db))).catch(()=>alert('تعذّر الحفظ! خذ نسخة احتياطية فوراً من الإعدادات.'));
+  else{try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){alert('تعذّر الحفظ في المتصفح! خذ نسخة احتياطية فوراً من الإعدادات.');}}
+  queueFile();
+}
+/* auto-save to a real file on disk (Chrome / Edge) */
+let wt;function queueFile(){if(!fhOk)return;clearTimeout(wt);wt=setTimeout(writeFile,700);}
+async function writeFile(){try{const w=await fh.createWritable();await w.write(JSON.stringify(db));await w.close();lastFileWrite=new Date();nav();}catch(e){fhOk=false;render();}}
+async function linkFile(){
+  if(!window.showSaveFilePicker)return alert('هالميزة بتشتغل على Google Chrome أو Microsoft Edge على الكمبيوتر.');
+  try{fh=await showSaveFilePicker({suggestedName:'Elite-بيانات-المركز.json',types:[{description:'Elite data',accept:{'application/json':['.json']}}]});}catch(e){return;}
+  if(useIDB)await IDB.set('fileHandle',fh);fhOk=true;await writeFile();render();toast('تفعّل الحفظ التلقائي على الملف ✔');
+}
+async function enableFile(){try{if(fh&&(await fh.requestPermission({mode:'readwrite'}))==='granted'){fhOk=true;await writeFile();render();toast('الحفظ التلقائي شغّال ✔');}}catch(e){}}
+async function unlinkFile(){fh=null;fhOk=false;if(useIDB)await IDB.set('fileHandle',null);render();}
+async function boot(){
+  let d=null;
+  try{await IDB.open();useIDB=true;d=norm(await IDB.get('data'));
+    if(!d){d=norm(JSON.parse(localStorage.getItem(KEY)||'null'));if(d)await IDB.set('data',d);}  // migrate old data
+    fh=await IDB.get('fileHandle')||null;
+    if(fh&&fh.queryPermission&&(await fh.queryPermission({mode:'readwrite'}))==='granted')fhOk=true;
+  }catch(e){useIDB=false;try{d=norm(JSON.parse(localStorage.getItem(KEY)||'null'));}catch(_){}}
+  db=d||blank();
+  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist();}catch(e){}
+  render();
+}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 /* ================= Helpers ================= */
@@ -216,7 +246,7 @@ let view='home', state={apDate:today(),month:ym(today()),year:today().slice(0,4)
 function nav(){
   $('#nav').innerHTML=VIEWS.map(v=>`<button class="${v[0]===view?'on':''}" onclick="go('${v[0]}')"><span class="ic">${v[1]}</span>${v[2]}</button>`).join('');
   const lb=db.lastBackup?nice(db.lastBackup):'ولا مرة';
-  $('#sideFoot').innerHTML='آخر نسخة احتياطية:<br>'+lb;
+  $('#sideFoot').innerHTML=(fhOk?'💾 الحفظ التلقائي على الملف شغّال'+(lastFileWrite?'<br>آخر حفظ '+pad(lastFileWrite.getHours())+':'+pad(lastFileWrite.getMinutes()):''):'آخر نسخة احتياطية:<br>'+lb);
 }
 function go(v){view=v;render();window.scrollTo(0,0);}
 function render(){refreshLists();nav();$('#main').innerHTML=(R[view]||R.home)();}
@@ -258,7 +288,8 @@ R.home=()=>{
   const pastOpen=db.appointments.filter(a=>a.status==='scheduled'&&a.date<t).sort((a,b)=>a.date.localeCompare(b.date));
   const dueList=db.clients.map(c=>({c,s:clientStats(c.id)})).filter(x=>x.s.due&&!x.s.nextAp&&diffDays(x.s.due,t)<=7).sort((a,b)=>a.s.due.localeCompare(b.s.due));
   const debtors=db.clients.map(c=>({c,s:clientStats(c.id)})).filter(x=>x.s.debt>0).sort((a,b)=>b.s.debt-a.s.debt);
-  const backupWarn=(!db.lastBackup||diffDays(t,db.lastBackup)>=7)&&db.clients.length?`<div class="notice"><span>💾 صار ${db.lastBackup?diffDays(t,db.lastBackup)+' يوم':'فترة'} بدون نسخة احتياطية. البيانات محفوظة على هذا الجهاز فقط.</span><button class="btn sm gold" onclick="backup()">خذ نسخة الآن</button></div>`:'';
+  const fileWarn=fh&&!fhOk?`<div class="notice"><span>💾 الحفظ التلقائي على الملف متوقف. اكبس الزر عشان يرجع يشتغل (مرة وحدة كل ما تفتح السيستم).</span><button class="btn sm gold" onclick="enableFile()">شغّل الحفظ التلقائي</button></div>`:'';
+  const backupWarn=fileWarn||(!fhOk&&(!db.lastBackup||diffDays(t,db.lastBackup)>=7)&&db.clients.length)?fileWarn||`<div class="notice"><span>💾 صار ${db.lastBackup?diffDays(t,db.lastBackup)+' يوم':'فترة'} بدون نسخة احتياطية. البيانات محفوظة على هذا الجهاز فقط.</span><span class="row"><button class="btn sm gold" onclick="backup()">خذ نسخة الآن</button>${window.showSaveFilePicker?'<button class="btn sm ghost" onclick="linkFile()">فعّل الحفظ التلقائي</button>':''}</span></div>`:'';
   const emptyNote=!db.clients.length?`<div class="notice"><span>👋 أهلاً! ابدأ بإضافة أول زبون أو أول موعد. بدك تشوف كيف بيشتغل السيستم؟</span><button class="btn sm gold" onclick="loadDemo()">جرّب ببيانات تجريبية</button></div>`:'';
   return `<div class="top"><div><h1>أهلاً 🌿</h1><div class="sub">${dayName(t)} ${nice(t)}</div></div>
     <div class="row"><button class="btn gold" onclick="apForm()">+ موعد</button><button class="btn" onclick="sessionForm()">+ جلسة / دفعة</button><button class="btn ghost" onclick="clientForm()">+ زبون</button><button class="btn ghost" onclick="expenseForm()">+ مصروف</button></div></div>
@@ -397,6 +428,11 @@ R.settings=()=>{
     <div class="full"><label>بنود المصاريف (افصل بفاصلة)</label><textarea id="sCats" rows="2">${esc(s.categories.join('، '))}</textarea></div>
     <div class="full"><label>طرق الدفع (افصل بفاصلة)</label><input type="text" id="sMeth" value="${esc(s.methods.join('، '))}"></div></div>
     <div class="row" style="margin-top:12px"><button class="btn" onclick="saveGeneral()">حفظ</button></div>
+  </div>
+  <div class="card"><h3>💾 الحفظ التلقائي على ملف ${fhOk?'<span class="badge b-green">شغّال</span>':fh?'<span class="badge b-orange">متوقف</span>':'<span class="badge b-gray">مش مفعّل</span>'}</h3>
+    <p style="margin-top:0">كل تعديل بينحفظ لحاله <b>بملف على الكمبيوتر</b>. هيك حتى لو انمسح المتصفح، البيانات موجودة بالملف وبترجعها من "استرجاع من نسخة". <b>أحسن إشي</b> تحط الملف بمجلد Google Drive أو OneDrive، فبيصير عندك نسخة على الإنترنت كمان.</p>
+    <div class="row">${fhOk?`<button class="btn ghost" onclick="linkFile()">تغيير الملف</button><button class="btn ghost" onclick="unlinkFile()">إيقاف</button>`:fh?`<button class="btn gold" onclick="enableFile()">شغّل الحفظ التلقائي</button><button class="btn ghost" onclick="linkFile()">اختيار ملف جديد</button>`:`<button class="btn gold" onclick="linkFile()">اختيار مكان الملف وتفعيل</button>`}</div>
+    <p class="muted" style="font-size:13px">بيشتغل على Chrome أو Edge. كل ما تفتح السيستم بيطلب منك كبسة وحدة للسماح.${persisted?'':' '}</p>
   </div>
   <div class="card"><h3>💾 النسخ الاحتياطي</h3>
     <p style="margin-top:0">البيانات محفوظة <b>على هذا الكمبيوتر وبهذا المتصفح</b>. خذ نسخة احتياطية <b>كل أسبوع</b> وخبيها على فلاشة أو ابعتها لحالك على الواتساب أو الإيميل.</p>
@@ -566,7 +602,7 @@ function backup(){db.lastBackup=today();save();download('Elite-نسخة-احتي
 function restore(file){
   if(!file)return;const r=new FileReader();
   r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.clients)throw 0;if(!confirm('استرجاع هالنسخة رح يستبدل البيانات الحالية. متأكد؟'))return;
-    d.settings=Object.assign(blank().settings,d.settings);db=d;save();render();toast('رجعت البيانات ✔');}catch(e){alert('الملف مش نسخة احتياطية صحيحة');}};
+    db=norm(d);save();render();toast('رجعت البيانات ✔');}catch(e){alert('الملف مش نسخة احتياطية صحيحة');}};
   r.readAsText(file);
 }
 function wipe(){if(confirm('رح تنمسح كل البيانات! متأكد؟')&&confirm('أكيد أكيد؟ ما في رجعة إلا من نسخة احتياطية')){const s=db.settings;db=blank();db.settings=s;save();render();toast('انمسح كل إشي');}}
@@ -599,7 +635,7 @@ function loadDemo(){
   ex(-36,'إيجار',1500,'إيجار');ex(-6,'إيجار',1500,'إيجار');ex(-20,'مواد ومستهلكات',300,'جل وكريمات');ex(-3,'كهرباء وماء',250,'فاتورة كهرباء');ex(-8,'رواتب',1200,'راتب موظفة');
   save();render();toast('انضافت بيانات تجريبية — امسحها من الإعدادات قبل الشغل الحقيقي');
 }
-render();
+boot();
 </script>
 </body>
 </html>
