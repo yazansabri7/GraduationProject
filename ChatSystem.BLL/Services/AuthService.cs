@@ -246,11 +246,6 @@ namespace ChatSystem.BLL.Services
             // The account is committed: an email failure can no longer fail the registration (ResendConfirmationEmail exists)
             _logger.LogInformation("Doctor {UserId} registered and committed", user.Id);
             await SendConfirmationEmailAsync(user, request, isDoctor: true);
-            await NotifyAdminsAsync(
-                user.Id,
-                "New doctor registration",
-                $"Dr. {user.FullName} ({doctor.Specialization}) is waiting for approval.",
-                doctor.Id);
             return new RegisterResponse
             {
                 Success = true,
@@ -350,12 +345,36 @@ namespace ChatSystem.BLL.Services
                 return false;
             }
 
+            // The same link can be opened twice (Identity accepts the token again): notify only the first time
+            var wasAlreadyConfirmed = user.EmailConfirmed;
+
             var result = await _userManager.ConfirmEmailAsync(user,token);
             if(!result.Succeeded)
             {
                 return false;
-            } 
-            
+            }
+
+            // A doctor with a confirmed email is now worth the admins' attention (never fails the confirmation)
+            try
+            {
+                if (!wasAlreadyConfirmed && await _userManager.IsInRoleAsync(user, "Doctor"))
+                {
+                    var doctor = await _doctorRepository.GetByUserIdAsync(user.Id);
+                    if (doctor is not null && doctor.ApprovalStatus == DoctorApprovalStatus.Pending)
+                    {
+                        await NotifyAdminsAsync(
+                            user.Id,
+                            "New doctor registration",
+                            $"Dr. {user.FullName} ({doctor.Specialization}) is waiting for approval.",
+                            doctor.Id);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to notify the admins after user {UserId} confirmed the email", user.Id);
+            }
+
             return true;
         }
         public async Task<ForgetPasswordResponse> ForgetPasswordAsync(ForgetPasswordRequest request)
@@ -749,9 +768,16 @@ namespace ChatSystem.BLL.Services
             try
             {
                 var admins = await _userManager.GetUsersInRoleAsync("Admin");
+                if (admins.Count == 0)
+                {
+                    return;
+                }
+
+                // Track every notification, save once, and only then send them in real time
+                var notifications = new List<Notification>();
                 foreach (var admin in admins)
                 {
-                    await _notificationService.CreateAsync(new CreateNotificationRequest
+                    notifications.Add(await _notificationService.PrepareAsync(new CreateNotificationRequest
                     {
                         UserId = admin.Id,
                         ActorUserId = actorUserId,
@@ -759,7 +785,22 @@ namespace ChatSystem.BLL.Services
                         Title = title,
                         Message = message,
                         ReferenceId = doctorId
-                    });
+                    }));
+                }
+                await _unitOfWork.SaveChangesAsync();
+
+                foreach (var notification in notifications)
+                {
+                    try
+                    {
+                        await _notificationService.SendAsync(notification);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex,
+                            "Notification {NotificationId} saved but SignalR delivery failed.",
+                            notification.Id);
+                    }
                 }
             }
             catch (Exception ex)
