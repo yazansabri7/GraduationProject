@@ -789,19 +789,21 @@ namespace ChatSystem.BLL.Services
                 }
                 await _unitOfWork.SaveChangesAsync();
 
-                foreach (var notification in notifications)
-                {
-                    try
+                await Task.WhenAll(
+                    notifications.Select(async notification =>
                     {
-                        await _notificationService.SendAsync(notification);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex,
-                            "Notification {NotificationId} saved but SignalR delivery failed.",
-                            notification.Id);
-                    }
-                }
+                        try
+                        {
+                            await _notificationService.SendAsync(notification);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex,
+                                "Notification {NotificationId} saved but SignalR delivery failed.",
+                                notification.Id);
+                        }
+                    })
+                );
             }
             catch (Exception ex)
             {
