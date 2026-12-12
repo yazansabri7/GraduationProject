@@ -21,20 +21,70 @@ public class DoctorApprovalTests
         return json.GetProperty("data").EnumerateArray().Select(d => d.GetProperty("id").GetInt32()).ToList();
     }
 
+    // Opens the confirmation link of the last e-mail that has one (the same way the user does)
+    private async Task<HttpResponseMessage> OpenConfirmationLinkAsync(string email)
+    {
+        var mail = _api.Emails.To(email).Last(e => e.Html.Contains("ConfirmEmail"));
+        var href = System.Net.WebUtility.HtmlDecode(
+            System.Text.RegularExpressions.Regex.Match(mail.Html, "href=\"([^\"]+ConfirmEmail[^\"]+)\"").Groups[1].Value);
+        return await _api.CreateClient().GetAsync(new Uri(href).PathAndQuery);
+    }
+
+    private async Task<List<System.Text.Json.JsonElement>> RegistrationNotificationsAsync(HttpClient admin, int doctorId) =>
+        (await _api.NotificationsOfTypeAsync(admin, NotificationType.DoctorRegistered))
+            .Where(n => n.GetProperty("referenceId").GetInt32() == doctorId)
+            .ToList();
+
     [Fact]
-    public async Task RegisteringADoctor_CreatesAPendingDoctor_NotifiesTheAdmin_AndEmailsTheDoctor()
+    public async Task RegisteringADoctor_NotifiesTheAdmin_OnlyAfterTheEmailIsConfirmed()
     {
         var doctor = await _api.CreateDoctorAsync(approve: false, confirm: false, login: false);
         var admin = await _api.AdminAsync();
 
         Assert.Equal(DoctorApprovalStatus.Pending, StatusOf(doctor.DoctorId));
-        var notifications = await _api.NotificationsOfTypeAsync(admin, NotificationType.DoctorRegistered);
-        var forThisDoctor = notifications.Single(n => n.GetProperty("referenceId").GetInt32() == doctor.DoctorId);
-        Assert.Equal("New doctor registration", forThisDoctor.GetProperty("title").GetString());
-        Assert.Contains(doctor.FullName, forThisDoctor.GetProperty("message").GetString());
         var mail = _api.Emails.Find(doctor.Email, "doctor application is under review");
         Assert.NotNull(mail);
         Assert.Contains("1-2 working days", mail!.Html);
+        Assert.Empty(await RegistrationNotificationsAsync(admin, doctor.DoctorId));
+
+        var confirm = await OpenConfirmationLinkAsync(doctor.Email);
+
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+        var notification = Assert.Single(await RegistrationNotificationsAsync(admin, doctor.DoctorId));
+        Assert.Equal("New doctor registration", notification.GetProperty("title").GetString());
+        Assert.Contains(doctor.FullName, notification.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task OpeningTheConfirmationLinkTwice_NotifiesTheAdminOnlyOnce()
+    {
+        var doctor = await _api.CreateDoctorAsync(approve: false, confirm: false, login: false);
+        var admin = await _api.AdminAsync();
+
+        var first = await OpenConfirmationLinkAsync(doctor.Email);
+        var second = await OpenConfirmationLinkAsync(doctor.Email);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        var notifications = await RegistrationNotificationsAsync(admin, doctor.DoctorId);
+        Assert.Single(notifications, n => n.GetProperty("title").GetString() == "New doctor registration");
+        Assert.Equal(1, _api.Query(db => db.Notifications.Count(n =>
+            n.ActorUserId == doctor.UserId && n.Type == NotificationType.DoctorRegistered && n.UserId == _api.AdminUserId)));
+    }
+
+    [Fact]
+    public async Task APatientConfirmingTheEmail_DoesNotNotifyTheAdmin()
+    {
+        var patient = await _api.CreatePatientAsync(confirm: false, login: false);
+        var admin = await _api.AdminAsync();
+
+        var confirm = await OpenConfirmationLinkAsync(patient.Email);
+
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+        Assert.True(_api.Query(db => db.Users.Single(u => u.Id == patient.UserId).EmailConfirmed));
+        var registrations = await _api.NotificationsOfTypeAsync(admin, NotificationType.DoctorRegistered);
+        Assert.DoesNotContain(registrations, n => n.GetProperty("actorUserId").GetString() == patient.UserId);
+        Assert.False(_api.Query(db => db.Notifications.Any(n => n.ActorUserId == patient.UserId)));
     }
 
     [Fact]
